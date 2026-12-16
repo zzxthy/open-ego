@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.runtime/
+out/
+*.log
+.env*
+CloakBrowser/
+Open-Ego-Plan.zip
+
+Open-Ego-Source-*.zip
+Open-Ego-Source-*.zip.sha256

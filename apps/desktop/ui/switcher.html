@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"><title>空间切换</title>
+<link rel="stylesheet" href="switcher.css"></head>
+<body hidden inert>
+<main aria-label="空间切换">
+<header><strong>空间</strong><span id="count"></span><button id="all">查看总览</button></header>
+<div class="scroll" id="groups"></div>
+<footer><button id="new">＋ 新建空间</button><button id="clean" hidden>清理已完成</button></footer>
+<div id="note" role="alert" hidden></div>
+<section id="ask" role="dialog" aria-modal="true" hidden>
+<h2 id="question"></h2><p id="explain"></p><div><button id="cancel">取消</button><button id="confirm">确认关闭</button></div>
+</section>
+</main>
+<script src="switcher.js"></script></body></html>

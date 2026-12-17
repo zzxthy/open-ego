@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Open Ego">
+  <defs>
+    <linearGradient id="oe-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2252C8" />
+      <stop offset="65%" stop-color="#0E3473" />
+      <stop offset="100%" stop-color="#07222D" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#oe-bg)" />
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="butt" stroke-linejoin="miter" stroke-width="11">
+    <path d="M 74 28 A 36 36 0 1 0 98 54" />
+    <path d="M 56 72 L 95 33" />
+    <path d="M 72 28 H 100 V 56" />
+  </g>
+</svg>

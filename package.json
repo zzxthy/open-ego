@@ -1,70 +1,100 @@
 {
   "name": "open-ego",
-  "version": "0.2.0",
-  "description": "Windows-first web workspace for people and consented local agents",
-  "private": true,
-  "main": "dist/main.cjs",
+  "version": "1.0.0",
+  "description": "Windows-first collaborative web workspace for humans and consented local AI agents",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zzxthy/open-ego.git"
+  },
+  "homepage": "https://github.com/zzxthy/open-ego#readme",
+  "bugs": {
+    "url": "https://github.com/zzxthy/open-ego/issues"
+  },
+  "keywords": [
+    "browser",
+    "ai-agent",
+    "mcp",
+    "model-context-protocol",
+    "automation",
+    "privacy",
+    "workspace",
+    "windows"
+  ],
+  "main": "tools/launch.cjs",
+  "types": "./packages/sdk/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./packages/sdk/index.d.ts",
+      "require": "./packages/sdk/index.cjs"
+    },
+    "./sdk": {
+      "types": "./packages/sdk/index.d.ts",
+      "require": "./packages/sdk/index.cjs"
+    },
+    "./engine-api": {
+      "types": "./packages/engine-api/index.d.ts",
+      "require": "./packages/engine-api/index.cjs"
+    },
+    "./policy": "./packages/policy/index.cjs"
+  },
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES.md",
+    "README.md",
+    "README.zh-CN.md",
+    "licenses/",
+    "apps/",
+    "engines/",
+    "packages/",
+    "tools/",
+    "fixtures/",
+    "skills/",
+    "assets/brand/",
+    "OpenEgo.cmd",
+    "OpenEgo-Demo.cmd",
+    "open-ego.cmd"
+  ],
   "type": "commonjs",
   "engines": {
     "node": ">=22.13.0"
   },
-  "scripts": {
-    "bootstrap": "node tools/bootstrap.cjs",
-    "doctor": "node tools/doctor.cjs",
-    "build": "node tools/build.cjs",
-    "start": "node tools/launch.cjs",
-    "test": "node tools/unit.cjs",
-    "e2e": "node tests/desktop.e2e.cjs",
-    "test:ui": "node tests/desktop.e2e.cjs --ui",
-    "audit:plan": "node tools/coverage.cjs",
-    "package:win": "node tools/package-win.cjs",
-    "demo": "node tools/launch.cjs --demo",
-    "typecheck": "node tools/build.cjs --types",
-    "test:soak": "node tests/load.e2e.cjs",
-    "test:all": "node tools/validate.cjs",
-    "test:sdk": "node tests/runtime.cjs tests/sdk-contract.cjs",
-    "test:interaction": "node tests/runtime.cjs tests/interaction-limits.cjs",
-    "test:preferences": "node tests/runtime.cjs tests/preferences-worker.cjs",
-    "test:transition": "node tools/portable-transition.cjs",
-    "test:restore": "node tools/restore-check.cjs",
-    "inventory": "node tools/components.cjs",
-    "upstream:build": "node tools/upstream.cjs",
-    "build:dev": "node tools/build.cjs --dev",
-    "check:boundaries": "node tools/check-boundaries.cjs",
-    "test:engine": "node tests/runtime.cjs tests/engine-scenarios.cjs",
-    "test:quick": "node tests/load.e2e.cjs --quick",
-    "test:alignment": "node tests/runtime.cjs tests/desktop-alignment.cjs --demo --qa",
-    "test:vault": "node tests/runtime.cjs tests/vault-worker.cjs --demo --qa",
-    "test:extensions": "node tests/extensions.e2e.cjs",
-    "test:assistance": "node tests/runtime.cjs tests/assistance-worker.cjs --demo --qa",
-    "test:tabs": "node tests/runtime.cjs tests/tabs-worker.cjs --demo --qa",
-    "test:reads": "node tests/runtime.cjs tests/recovery-worker.cjs",
-    "test:current": "node tests/runtime.cjs tests/sdk-generation.cjs",
-    "test:discovery": "node tests/host-discovery.cjs --require-both",
-    "test:unit": "node tools/unit.cjs",
-    "test:profiles": "node tests/profiles.e2e.cjs",
-    "test:dpi": "node tests/dpi.e2e.cjs",
-    "verify:win": "node tools/verify-win.cjs",
-    "verify:all": "node tools/validate.cjs",
-    "test:report": "node tests/runtime.cjs tests/report-worker.cjs",
-    "package:source": "node tools/source-package.cjs",
-    "test:compare": "node tests/compare-load.cjs",
-    "test:focus": "node tests/runtime.cjs tests/focus-worker.cjs",
-    "test:host": "node tests/runtime.cjs tests/host-health.cjs",
-    "test:software": "node tests/runtime.cjs tests/ui-suite.cjs --demo --qa --fixture-model --software-rendering"
-  },
   "bin": {
     "open-ego": "./apps/cli/index.cjs"
   },
-  "dependencies": {
-    "electron": "45.7.0",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "lucide-react": "0.562.0",
-    "esbuild": "0.27.3",
-    "typescript": "5.9.3",
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
-    "@types/node": "22.19.3"
+  "scripts": {
+    "bootstrap": "node engines/camoucat/runtime.cjs --install",
+    "doctor": "node --no-warnings tools/doctor.cjs",
+    "build": "node --no-warnings tools/build-native.cjs",
+    "start": "node --no-warnings tools/launch.cjs",
+    "tray": "node --no-warnings tools/launch.cjs --tray",
+    "demo": "node --no-warnings tools/launch.cjs --demo",
+    "mcp": "node --no-warnings tools/host-browser.cjs",
+    "check:boundaries": "node tools/check-boundaries.cjs",
+    "lint": "biome lint apps engines packages tools fixtures tests",
+    "format": "biome format --write apps engines packages tools fixtures tests",
+    "format:check": "biome format apps engines packages tools fixtures tests",
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings tools/inputs.cjs && node --no-warnings --test \"tests/*.test.cjs\"",
+    "test:unit": "npm test",
+    "test:coverage": "node --no-warnings --test --experimental-test-coverage \"tests/*.test.cjs\"",
+    "e2e": "node --no-warnings tests/camoucat.e2e.cjs",
+    "test:engine": "node --no-warnings tests/camoucat.e2e.cjs",
+    "test:regression": "node --no-warnings tests/camoucat-regression.cjs",
+    "test:tray": "node --no-warnings tests/tray.e2e.cjs",
+    "test:proxy": "node --no-warnings tests/space-proxy.e2e.cjs",
+    "test:panel": "node --no-warnings tests/space-panel.e2e.cjs",
+    "test:submissions": "node --no-warnings tests/native-submissions.cjs",
+    "verify:pr": "npm run check:boundaries && npm run lint && npm run typecheck && npm run build && npm test",
+    "verify:all": "npm run verify:pr && npm run e2e && npm run test:regression && npm run test:panel && npm run test:tray && npm run test:proxy",
+    "test:all": "npm run verify:all",
+    "package:win": "node --no-warnings tools/package-native.cjs",
+    "verify:win": "node --no-warnings tools/package-native.cjs --verify",
+    "release:switch": "node --no-warnings tools/package-native.cjs --switch"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "typescript": "^5.8.3"
   }
 }

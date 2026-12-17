@@ -1,0 +1,34 @@
+{
+  "version": "1.0.0",
+  "description": "Windows-first collaborative web workspace for humans and consented local AI agents",
+  "homepage": "https://github.com/zzxthy/open-ego",
+  "license": "Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/zzxthy/open-ego/releases/download/v1.0.0/Open-Ego-win-x64-1.0.0.zip",
+      "hash": "REPLACE_WITH_RELEASE_ZIP_SHA256",
+      "extract_dir": "Open Ego"
+    }
+  },
+  "bin": [
+    "open-ego.cmd"
+  ],
+  "shortcuts": [
+    [
+      "OpenEgo.cmd",
+      "Open Ego",
+      "",
+      "assets\\brand\\open-ego.ico"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/zzxthy/open-ego"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/zzxthy/open-ego/releases/download/v$version/Open-Ego-win-x64-$version.zip"
+      }
+    }
+  }
+}

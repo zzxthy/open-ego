@@ -1,11 +1,34 @@
+# Dependencies and build outputs
 node_modules/
 dist/
 .runtime/
 out/
+reports/
+coverage/
+
+# Logs and environment secrets
 *.log
 .env*
-CloakBrowser/
-Open-Ego-Plan.zip
+credentials/
+secrets/
 
-Open-Ego-Source-*.zip
-Open-Ego-Source-*.zip.sha256
+# Local archives, binaries, and databases
+*.zip
+*.sha256
+*.verified.json
+*.exe
+*.sqlite*
+*.db*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local reference repos and editor state
+CloakBrowser/
+.vscode/
+.idea/
+.codex/
+__pycache__/
+Thumbs.db
+.DS_Store

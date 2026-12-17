@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Ego</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232A5BC8'/%3E%3Cg fill='none' stroke='%23fff' stroke-linecap='round' stroke-width='6'%3E%3Cpath d='M48 20a18 18 0 1 0-6 24M24 32h22m-7-7 7 7-7 7'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="/panel.css">
+<script defer src="/panel.js"></script>
+</head>
+<body>
+<header>
+  <button id="back" hidden aria-label="Back to space">‹</button>
+  <select id="current" aria-label="Switch personal space" title="Switch personal space" disabled></select>
+  <select id="filter" hidden aria-label="Filter spaces">
+    <option value="all">All Spaces</option>
+    <option value="tasks">Task Spaces</option>
+    <option value="personal">Personal Spaces</option>
+  </select>
+  <button id="pending" hidden></button>
+  <button id="minimize" hidden>Minimize to Tray</button>
+  <button id="localeToggle" type="button" title="Switch language">EN</button>
+  <button id="connections">Local Clients</button>
+  <button id="count" title="All Spaces · Ctrl+Shift+S">1</button>
+</header>
+<div role="status" id="notice" hidden>
+  <span id="noticeText"></span>
+  <button id="noticeClose" type="button" aria-label="Dismiss">×</button>
+</div>
+<main id="home">
+  <h1>
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="7">
+        <path d="M54 18a26 26 0 1 0-9 36M22 32h31m-9-10 10 10-10 10"/>
+      </g>
+    </svg>Open Ego
+  </h1>
+  <form id="search">
+    <span aria-hidden="true">⌕</span>
+    <input id="query" aria-label="Search spaces" placeholder="Search personal and task spaces" autocomplete="off">
+    <button aria-label="View spaces">→</button>
+  </form>
+  <nav>
+    <a id="library" rel="noreferrer noopener" target="_blank" hidden><i aria-hidden="true">◫</i><span data-i18n="navLibrary">Library</span></a>
+    <button id="background" hidden><i aria-hidden="true">▷</i><span data-i18n="navBackground">Background Demo</span></button>
+    <button id="demo" hidden><i aria-hidden="true">☝︎</i><span data-i18n="navDemo">Handoff Demo</span></button>
+    <a id="lab" rel="noreferrer noopener" target="_blank" hidden><i aria-hidden="true">▣</i><span data-i18n="navLab">Interaction Lab</span></a>
+    <button id="new"><i aria-hidden="true">＋</i><span data-i18n="navNew">New Space</span></button>
+    <button id="overview"><i aria-hidden="true">◇</i><span data-i18n="navOverview">All Spaces</span></button>
+  </nav>
+  <footer>
+    <button id="spaces">All Spaces</button>
+    <small id="engine">Connecting</small>
+  </footer>
+</main>
+<section id="overviewGrid" hidden aria-label="Space Overview">
+  <div id="tasks"></div>
+</section>
+<dialog id="drawer" aria-labelledby="drawerTitle">
+  <button id="close" type="button" aria-label="Close">×</button>
+  <div id="requests"></div>
+  <h2 id="drawerTitle">Local Clients</h2>
+  <div id="clients"></div>
+  <button id="pair" class="primary" disabled>Generate Pairing Code</button>
+  <output id="code"></output>
+  <p id="pairHelp">Pairing codes expire in 90 seconds. Enter locally in your terminal only. Every task requires separate approval.</p>
+  <p id="sample"></p>
+</dialog>
+<dialog id="network" aria-labelledby="networkTitle">
+  <button id="cancelNetwork" type="button" aria-label="Close proxy settings">×</button>
+  <h2 id="networkTitle">Space Network</h2>
+  <p id="networkSpace"></p>
+  <form id="networkForm" autocomplete="off">
+    <label id="spaceField"><span id="spaceFieldLabel">Space Name</span><input id="spaceName" maxlength="48" required></label>
+    <label><span id="proxyFieldLabel">IP Proxy</span> <small id="proxyOptional">Optional</small><input id="proxy" aria-label="IP Proxy" type="text" spellcheck="false" maxlength="320" placeholder="http://192.0.2.10:8080"></label>
+    <p id="proxyHint">Supports HTTP and SOCKS5. Leave blank for default network. Do not include credentials.</p>
+    <p id="networkNote"></p>
+    <p id="networkError" role="alert" hidden></p>
+    <div class="line">
+      <button id="clearProxy" type="button">Clear Proxy</button>
+      <button id="saveNetwork" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">Confirm</h2>
+  <p id="confirmMessage"></p>
+  <form id="confirmForm" autocomplete="off">
+    <label id="confirmInputWrap" hidden>
+      <input id="confirmInput" maxlength="48">
+    </label>
+    <div class="line">
+      <button id="confirmCancel" type="button">Cancel</button>
+      <button id="confirmOk" class="primary" type="submit">Confirm</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

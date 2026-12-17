@@ -1,0 +1,23 @@
+name: Feature Request
+description: Propose an enhancement to Open Ego
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow or capability gap does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the API, UI, or security boundary changes you envision.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security & consent considerations
+      description: How does this preserve explicit user consent, origin scoping, and task isolation?

@@ -1,0 +1,38 @@
+name: Windows E2E Regression
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-windows:
+    name: Full Camoucat Native E2E
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+      - run: npm ci
+      - name: Bootstrap Camoucat runtime
+        run: npm run bootstrap
+      - name: Run doctor
+        run: npm run doctor
+      - name: Build and verify PR gate
+        run: npm run verify:pr
+      - name: Run Camoucat E2E
+        run: npm run e2e
+      - name: Run Camoucat Regression
+        run: npm run test:regression
+      - name: Run Space Panel E2E
+        run: npm run test:panel
+      - name: Run Space Proxy E2E
+        run: npm run test:proxy
+      - name: Run Tray E2E
+        run: npm run test:tray

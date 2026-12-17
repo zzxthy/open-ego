@@ -1,0 +1,66 @@
+name: Release Windows Portable
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  package-windows:
+    name: Build, Sign & Publish Windows x64 Portable
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: npm ci
+      - name: Bootstrap runtime
+        run: npm run bootstrap
+      - name: Run PR verification gate
+        run: npm run verify:pr
+      - name: Package & verify Windows x64 bundle + SBOM + ZIP
+        env:
+          OPEN_EGO_SIGN_CERT: ${{ secrets.OPEN_EGO_SIGN_CERT }}
+          OPEN_EGO_SIGN_PASSWORD: ${{ secrets.OPEN_EGO_SIGN_PASSWORD }}
+        run: |
+          npm run package:win
+          npm run verify:win
+      - name: Collect release artifacts
+        id: collect
+        shell: pwsh
+        run: |
+          $releaseRoot = Join-Path $env:LOCALAPPDATA "OpenEgoDev\releases"
+          $latest = Get-ChildItem $releaseRoot -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          Copy-Item "$($latest.FullName)\*.zip" release-artifacts\
+          Copy-Item "$($latest.FullName)\*.sha256" release-artifacts\
+          Copy-Item "$($latest.FullName)\sbom.cdx.json" release-artifacts\
+          Copy-Item "$($latest.FullName)\manifest.json" release-artifacts\
+          Get-ChildItem release-artifacts
+      - name: Generate artifact provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release-artifacts/*.zip"
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-ego-win-x64
+          path: release-artifacts/*
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-artifacts/*

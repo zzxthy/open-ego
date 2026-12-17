@@ -1,0 +1,12 @@
+Open Ego
+Copyright 2026 Open Ego Contributors
+
+This product includes software developed by the Open Ego project
+(https://github.com/zzxthy/open-ego).
+
+Open Ego source code is licensed under the Apache License, Version 2.0.
+When distributed as a standalone portable package, Open Ego bundles
+third-party runtime components governed by their respective licenses
+(including MPL-2.0, GNU GPL v3.0, LGPL, Apache-2.0, and MIT).
+See THIRD-PARTY-NOTICES.md and the licenses/ directory for complete
+attribution, license texts, and source-code availability notices.

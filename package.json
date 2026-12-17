@@ -90,6 +90,7 @@
     "verify:all": "npm run verify:pr && npm run e2e && npm run test:regression && npm run test:panel && npm run test:tray && npm run test:proxy",
     "test:all": "npm run verify:all",
     "package:win": "node --no-warnings tools/package-native.cjs",
+    "installer:win": "node --no-warnings tools/package-native.cjs --installer",
     "verify:win": "node --no-warnings tools/package-native.cjs --verify",
     "release:switch": "node --no-warnings tools/package-native.cjs --switch"
   },

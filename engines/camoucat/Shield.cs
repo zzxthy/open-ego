@@ -30,15 +30,170 @@ partial class Shield : ApplicationContext {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder name, int length);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder text, int length);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
     [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32First(IntPtr snap, ref ProcessEntry row);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32Next(IntPtr snap, ref ProcessEntry row);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
 
     const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19;
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    const uint WM_SETICON = 0x0080;
     const uint SWP_NOMOVE = 0x0002;
     const uint SWP_NOSIZE = 0x0001;
+    const uint SWP_NOZORDER = 0x0004;
     const uint SWP_NOACTIVATE = 0x0010;
+    const uint SWP_SHOWWINDOW = 0x0040;
+    static Icon cachedAppIcon;
+    static readonly HashSet<IntPtr> styledWindows = new HashSet<IntPtr>();
+
+    static void StyleDarkWindow(IntPtr w) {
+        if (w == IntPtr.Zero || styledWindows.Contains(w)) return;
+        styledWindows.Add(w);
+        try {
+            int dark = 1;
+            if (DwmSetWindowAttribute(w, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)) != 0) {
+                DwmSetWindowAttribute(w, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, ref dark, sizeof(int));
+            }
+        } catch {
+        }
+        try {
+            if (cachedAppIcon == null) cachedAppIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (cachedAppIcon != null) {
+                SendMessage(w, WM_SETICON, new IntPtr(0), cachedAppIcon.Handle);
+                SendMessage(w, WM_SETICON, new IntPtr(1), cachedAppIcon.Handle);
+            }
+        } catch {
+        }
+    }
+
+    static List<IntPtr> FindBrowserWindowsForPids(string exe, IEnumerable<int> pids) {
+        var allowed = new HashSet<int>();
+        foreach (int pid in pids) {
+            if (pid <= 0) continue;
+            try {
+                using (var p = Process.GetProcessById(pid)) {
+                    if (!p.HasExited && String.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) {
+                        allowed.Add(pid);
+                    }
+                }
+            } catch {
+            }
+        }
+        var found = new Dictionary<int, IntPtr>();
+        if (allowed.Count == 0) return new List<IntPtr>();
+        EnumWindows(delegate (IntPtr w, IntPtr unused) {
+            uint pid;
+            GetWindowThreadProcessId(w, out pid);
+            if (!allowed.Contains((int)pid)) return true;
+            var name = new StringBuilder(80);
+            GetClassName(w, name, 80);
+            if (name.ToString() != "MozillaWindowClass") return true;
+            RECT r;
+            bool okBounds = GetWindowRect(w, out r);
+            if (!IsWindowVisible(w) && !IsIconic(w)) return true;
+            if (!IsIconic(w) && okBounds && (r.right - r.left < 160 || r.bottom - r.top < 120)) return true;
+            if (!found.ContainsKey((int)pid)) found[(int)pid] = w;
+            return true;
+        }, IntPtr.Zero);
+        var ordered = new List<IntPtr>();
+        foreach (int pid in pids) {
+            IntPtr h;
+            if (found.TryGetValue(pid, out h) && !ordered.Contains(h)) ordered.Add(h);
+        }
+        return ordered;
+    }
+
+    static void PositionWindow(IntPtr w, int x, int y, int width, int height) {
+        if (IsIconic(w) || IsZoomed(w)) ShowWindowAsync(w, 9);
+        else ShowWindowAsync(w, 5);
+        SetWindowPos(w, IntPtr.Zero, x, y, Math.Max(320, width), Math.Max(240, height), SWP_NOZORDER | SWP_SHOWWINDOW);
+        StyleDarkWindow(w);
+    }
+
+    static void TileInArea(List<IntPtr> windows, Rectangle area) {
+        int n = windows.Count;
+        if (n == 0) return;
+        int cols = n == 1 ? 1 : (n <= 2 && area.Width < area.Height * 1.1 ? 1 : (int)Math.Ceiling(Math.Sqrt(n)));
+        int rows = (int)Math.Ceiling((double)n / cols);
+        int cellW = area.Width / cols;
+        int cellH = area.Height / rows;
+        for (int i = 0; i < n; i++) {
+            int col = i % cols;
+            int row = i / cols;
+            int x = area.Left + col * cellW;
+            int y = area.Top + row * cellH;
+            int w = (col == cols - 1) ? (area.Right - x) : cellW;
+            int h = (row == rows - 1) ? (area.Bottom - y) : cellH;
+            PositionWindow(windows[i], x, y, w, h);
+        }
+    }
+
+    static int ArrangeWindows(string exe, string mode, int primaryPid, int[] taskPids) {
+        Rectangle work = Screen.PrimaryScreen.WorkingArea;
+        var primaryList = primaryPid > 0 ? FindBrowserWindowsForPids(exe, new[] { primaryPid }) : new List<IntPtr>();
+        var taskList = FindBrowserWindowsForPids(exe, taskPids);
+        AllowSetForegroundWindow(-1);
+        if (mode == "minimize_all") {
+            foreach (var w in taskList) ShowWindowAsync(w, 6);
+            if (primaryList.Count > 0) {
+                if (IsIconic(primaryList[0])) ShowWindowAsync(primaryList[0], 9);
+                SetForegroundWindow(primaryList[0]);
+            }
+            return 0;
+        }
+        if (mode == "show_all") {
+            foreach (var w in taskList) {
+                if (IsIconic(w)) ShowWindowAsync(w, 9);
+                else ShowWindowAsync(w, 5);
+                SetForegroundWindow(w);
+            }
+            return 0;
+        }
+        if (mode == "focus_pid") {
+            IntPtr target = taskList.Count > 0 ? taskList[0] : (primaryList.Count > 0 ? primaryList[0] : IntPtr.Zero);
+            if (target == IntPtr.Zero) return 2;
+            if (IsIconic(target)) ShowWindowAsync(target, 9);
+            else ShowWindowAsync(target, 5);
+            SetForegroundWindow(target);
+            return 0;
+        }
+        if (mode == "grid") {
+            if (taskList.Count > 0) {
+                TileInArea(taskList, work);
+                SetForegroundWindow(taskList[0]);
+            } else if (primaryList.Count > 0) {
+                PositionWindow(primaryList[0], work.Left + 24, work.Top + 16, work.Width - 48, work.Height - 32);
+                SetForegroundWindow(primaryList[0]);
+            }
+            return 0;
+        }
+        // Default: "split" — Primary window on left (54%), task windows tiled on right (46%)
+        if (primaryList.Count > 0 && taskList.Count > 0) {
+            int splitX = (int)(work.Width * 0.54);
+            PositionWindow(primaryList[0], work.Left, work.Top, splitX, work.Height);
+            var rightArea = new Rectangle(work.Left + splitX, work.Top, work.Width - splitX, work.Height);
+            TileInArea(taskList, rightArea);
+            SetForegroundWindow(primaryList[0]);
+            return 0;
+        }
+        if (primaryList.Count > 0) {
+            int padX = Math.Min(40, work.Width / 24);
+            int padY = Math.Min(24, work.Height / 24);
+            PositionWindow(primaryList[0], work.Left + padX, work.Top + padY, work.Width - padX * 2, work.Height - padY * 2);
+            SetForegroundWindow(primaryList[0]);
+            return 0;
+        }
+        if (taskList.Count > 0) {
+            TileInArea(taskList, work);
+            SetForegroundWindow(taskList[0]);
+            return 0;
+        }
+        return 0;
+    }
 
     static readonly bool IsZh = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
@@ -550,6 +705,7 @@ partial class Shield : ApplicationContext {
         }
         bool ok = windows.Count > 0;
         foreach (var w in windows) {
+            StyleDarkWindow(w);
             if (!covers.ContainsKey(w)) covers[w] = new Cover(w, browser.Id);
             ok &= covers[w].Update(mode);
         }
@@ -595,6 +751,17 @@ partial class Shield : ApplicationContext {
                     Console.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(dialog.FileName)));
             }
             return 0;
+        }
+        if (args.Length >= 4 && args[0] == "layout") {
+            EnablePerMonitorDpi();
+            int primaryPid = 0;
+            Int32.TryParse(args[3], out primaryPid);
+            var taskPids = new List<int>();
+            for (int i = 4; i < args.Length; i++) {
+                int p;
+                if (Int32.TryParse(args[i], out p) && p > 0) taskPids.Add(p);
+            }
+            return ArrangeWindows(args[1], args[2], primaryPid, taskPids.ToArray());
         }
         if (args.Length != 4) return 1;
         bool focus = args[3] == "focus";

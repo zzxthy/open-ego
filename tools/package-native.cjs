@@ -82,15 +82,72 @@ function buildSbom() {
   };
 }
 
+function compileGuiLauncher(folder) {
+  const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+  const csc = path.join(sysRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  check(fs.existsSync(csc), 'CSC_COMPILER_MISSING');
+  const launcherSrc = path.join(root, 'engines', 'camoucat', 'platform', 'win32', 'Launcher.cs');
+  const manifestFile = path.join(root, 'engines', 'camoucat', 'platform', 'win32', 'app.manifest');
+  const iconFile = path.join(root, 'assets', 'brand', 'open-ego.ico');
+  const outExe = path.join(folder, 'Open Ego.exe');
+  const args = [
+    '/nologo',
+    '/target:winexe',
+    '/optimize+',
+    '/codepage:65001',
+    '/r:System.Windows.Forms.dll',
+    '/out:' + outExe,
+  ];
+  if (fs.existsSync(manifestFile)) args.push('/win32manifest:' + manifestFile);
+  if (fs.existsSync(iconFile)) args.push('/win32icon:' + iconFile);
+  args.push(launcherSrc);
+  execFileSync(csc, args, { windowsHide: true, stdio: 'inherit' });
+  return outExe;
+}
+
+function findInnoSetupCompiler() {
+  const candidates = [
+    process.env.ISCC_PATH,
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Inno Setup 6', 'ISCC.exe'),
+    'C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe',
+    'C:\\Program Files\\Inno Setup 6\\ISCC.exe',
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function buildInnoInstaller(sourceAppDir, outputDir) {
+  const iscc = findInnoSetupCompiler();
+  check(Boolean(iscc), 'INNO_SETUP_MISSING');
+  const issPath = path.join(root, 'packaging', 'installer.iss');
+  check(fs.existsSync(issPath), 'INSTALLER_SCRIPT_MISSING');
+  execFileSync(iscc, [`/DAppVersion=${pkg.version}`, `/DSourceDir=${sourceAppDir}`, `/O${outputDir}`, issPath], {
+    windowsHide: true,
+    stdio: 'inherit',
+  });
+  const setupExe = path.join(outputDir, `Open-Ego-Setup-${pkg.version}-x64.exe`);
+  check(fs.existsSync(setupExe), 'INSTALLER_OUTPUT_MISSING');
+  const hash = fileHash(setupExe);
+  fs.writeFileSync(`${setupExe}.sha256`, `${hash}  ${path.basename(setupExe)}\n`);
+  return { setupExe, sha256: hash };
+}
+
 function optionalAuthenticodeSign(folder) {
   const cert = process.env.OPEN_EGO_SIGN_CERT;
   const signtool = process.env.OPEN_EGO_SIGNTOOL || 'signtool.exe';
   if (!cert) return false;
-  const shieldExe = path.join(folder, 'runtime', path.basename(runtime.shieldPath()));
-  const args = ['sign', '/fd', 'SHA256', '/f', cert];
-  if (process.env.OPEN_EGO_SIGN_PASSWORD) args.push('/p', process.env.OPEN_EGO_SIGN_PASSWORD);
-  args.push('/tr', process.env.OPEN_EGO_TIMESTAMP_URL || 'http://timestamp.digicert.com', '/td', 'SHA256', shieldExe);
-  execFileSync(signtool, args, { windowsHide: true, stdio: 'inherit' });
+  const targets = [
+    path.join(folder, 'runtime', path.basename(runtime.shieldPath())),
+    path.join(folder, 'Open Ego.exe'),
+  ].filter((p) => fs.existsSync(p));
+  for (const bin of targets) {
+    const args = ['sign', '/fd', 'SHA256', '/f', cert];
+    if (process.env.OPEN_EGO_SIGN_PASSWORD) args.push('/p', process.env.OPEN_EGO_SIGN_PASSWORD);
+    args.push('/tr', process.env.OPEN_EGO_TIMESTAMP_URL || 'http://timestamp.digicert.com', '/td', 'SHA256', bin);
+    execFileSync(signtool, args, { windowsHide: true, stdio: 'inherit' });
+  }
   return true;
 }
 
@@ -184,6 +241,7 @@ if (!process.argv.includes('--verify') && !fs.existsSync(target)) {
 
     fs.mkdirSync(path.join(folder, 'runtime'));
     runtime.unpack(path.join(folder, 'runtime'));
+    compileGuiLauncher(folder);
 
     // Verify all required third-party compliance texts exist in the portable package
     check(fs.existsSync(path.join(folder, 'LICENSE')), 'MISSING_APACHE_LICENSE');
@@ -239,6 +297,10 @@ const meta = JSON.parse(fs.readFileSync(manifest, 'utf8'));
 check(source.sha256 === meta.source, 'SOURCE_CHANGED');
 verifyFolder(app, meta);
 smoke(app);
+let installer = null;
+if (process.argv.includes('--installer')) {
+  installer = buildInnoInstaller(app, target);
+}
 console.log(
   JSON.stringify(
     {
@@ -247,6 +309,8 @@ console.log(
       files: Object.keys(meta.files).length,
       app,
       zip: fs.existsSync(zipFile) ? zipFile : null,
+      installer: installer?.setupExe || null,
+      installerSha256: installer?.sha256 || null,
       sbom: fs.existsSync(sbomFile) ? sbomFile : null,
     },
     null,

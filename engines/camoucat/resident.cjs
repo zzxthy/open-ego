@@ -112,6 +112,13 @@ async function resident(host, { hidden = false, transient = false } = {}) {
         if (line.startsWith('preview ')) {
           const [, pid, jpeg] = line.split(' ');
           if (jpeg) personal.rememberPreview(Number(pid), jpeg);
+        } else if (/^bound \d+ \d+$/.test(line)) {
+          const [, launcherPid, browserPid] = line.split(' ');
+          personal.rememberBrowserPid(Number(launcherPid), Number(browserPid));
+        } else if (line === 'split') {
+          host.arrangeWindows?.('split').catch((err) => {
+            logger?.warn('tray.split_failed', { err });
+          });
         } else if (/^memory \d+ \d+$/.test(line)) {
           memory = line.split(' ').slice(1).map(Number);
           engine.standby?.memory(...memory);

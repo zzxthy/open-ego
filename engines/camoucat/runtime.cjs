@@ -23,6 +23,7 @@ const exe = path.join(dir, 'camoucat.exe');
 const driver = path.join(dir, 'package');
 const manifestPath = path.join(__dirname, 'platform', 'win32', 'app.manifest');
 const csprojPath = path.join(__dirname, 'platform', 'win32', 'OpenEgoHelper.csproj');
+const iconPath = path.resolve(__dirname, '../../assets/brand/open-ego.ico');
 
 const assets = [
   {
@@ -49,7 +50,7 @@ function sys32Tool(name) {
 }
 
 function shieldPath() {
-  const inputs = [...sources, manifestPath].filter((f) => fs.existsSync(f));
+  const inputs = [...sources, manifestPath, iconPath].filter((f) => fs.existsSync(f));
   const hash = crypto.createHash('sha256').update(inputs.map(fileHash).join('')).digest('hex');
   return path.join(dir, 'shield-' + hash.slice(0, 16) + '.exe');
 }
@@ -233,6 +234,7 @@ function compile() {
         '/r:System.Drawing.dll',
       ];
       if (fs.existsSync(manifestPath)) args.push('/win32manifest:' + manifestPath);
+      if (fs.existsSync(iconPath)) args.push('/win32icon:' + iconPath);
       args.push('/out:' + outExe, ...sources);
       run(csc, args);
     }

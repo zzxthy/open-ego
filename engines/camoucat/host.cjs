@@ -3,15 +3,20 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { Broker, states, terminal } = require('../../packages/broker/index.cjs');
 const { Store } = require('../../packages/storage/index.cjs');
 const { Logger } = require('../../packages/storage/logger.cjs');
 const { LocalPipe } = require('../../packages/broker/pipe.cjs');
 const { check, fault, equal, id, safeError, origin, shortText } = require('../../packages/policy/index.cjs');
 const { Camoucat } = require('./index.cjs');
-const { version } = require('./runtime.cjs');
+const runtime = require('./runtime.cjs');
+const { version } = runtime;
 const { PersonalSpaces } = require('./spaces.cjs');
 const { proxyAddress } = require('../../packages/policy/proxy.cjs');
+
+const execFileAsync = promisify(execFile);
 
 const BOOTSTRAP_TTL_MS = 25000;
 const PANEL_COOKIE_NAME = 'oe_panel';
@@ -45,7 +50,7 @@ function cleanupOrphanTempDirs(folder, logger) {
   }
 }
 
-async function createHost({ folder, site, guest = false, allowPrivateProxy = false }) {
+async function createHost({ folder, site, guest = false, allowPrivateProxy = false, consoleMode = false }) {
   fs.mkdirSync(folder, { recursive: true });
   const logger = new Logger(guest || site ? ':memory:' : folder, { component: 'host' });
   cleanupOrphanTempDirs(folder, logger);
@@ -84,6 +89,7 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
 
   const personal = new PersonalSpaces(store, folder, guest, {
     logger: logger.child('spaces'),
+    consoleMode,
   });
   const pipe = new LocalPipe(broker, path.join(folder, 'ipc'));
   let closed = false;
@@ -437,6 +443,72 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
     }
   }
 
+  async function spaceStatus(spaceId) {
+    const s = broker.spaces.get(spaceId);
+    if (!s) return null;
+    const entry = await engine.sessions.get(s.id)?.catch(() => null);
+    const activePage = s.pages.get(s.active);
+    return {
+      spaceId: s.id,
+      name: s.name,
+      state: s.state,
+      epoch: s.epoch,
+      pid: entry?.shield?.state?.pid || 0,
+      url: activePage?.url || '',
+      title: activePage?.title || '',
+      loaded: Boolean(activePage?.loaded),
+      notice: s.notice || s.reason || '',
+    };
+  }
+
+  async function captureSpacePreview(spaceId) {
+    const s = broker.spaces.get(spaceId);
+    if (!s || s.state !== 'running') return null;
+    const p = s.pages.get(s.active);
+    if (!p || !p.loaded || p.loading) return null;
+    const url = String(p.url || '');
+    if (/\/(login|signin|register|mfa|verify)\b/i.test(url)) return null;
+    const view = engine.views.get(p.id);
+    if (!view?.page || view.page.isClosed()) return null;
+    try {
+      const hasPassword = await view.page
+        .evaluate(() => {
+          const el = document.querySelector('input[type="password"]');
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        })
+        .catch(() => false);
+      if (hasPassword) return null;
+      const buf = await view.page.screenshot({ type: 'jpeg', quality: 50, timeout: 4500 });
+      return 'data:image/jpeg;base64,' + buf.toString('base64');
+    } catch {
+      return null;
+    }
+  }
+
+  async function arrangeWindows(mode = 'split', spaceIds = []) {
+    const safeMode = ['split', 'grid', 'show_all', 'minimize_all', 'focus_pid'].includes(mode) ? mode : 'split';
+    const taskPids = [];
+    const targetIds = spaceIds.length ? spaceIds : [...broker.spaces.keys()];
+    for (const sid of targetIds) {
+      const s = broker.spaces.get(sid);
+      if (!s || terminal.has(s.state)) continue;
+      const entry = await engine.sessions.get(sid)?.catch(() => null);
+      const pid = entry?.shield?.state?.pid || 0;
+      if (pid > 0) taskPids.push(String(pid));
+    }
+    const primaryPid = String(personal.primaryBrowserPid || 0);
+    if (process.platform !== 'win32' || (!taskPids.length && primaryPid === '0')) {
+      return { ok: true, mode: safeMode, arranged: taskPids.length };
+    }
+    await execFileAsync(runtime.shieldPath(), ['layout', runtime.exe, safeMode, primaryPid, ...taskPids], {
+      windowsHide: true,
+      timeout: 6000,
+    }).catch(() => {});
+    return { ok: true, mode: safeMode, arranged: taskPids.length };
+  }
+
   return {
     get url() {
       return issueBootstrap('home');
@@ -445,6 +517,9 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
     openUrl: issueBootstrap,
     state,
     action,
+    spaceStatus,
+    captureSpacePreview,
+    arrangeWindows,
     close,
     broker,
     engine,

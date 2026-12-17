@@ -39,16 +39,16 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Source: "..\assets\brand\open-ego.ico"; DestDir: "{app}\assets\brand"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Open Ego"; Filename: "{app}\OpenEgo.cmd"; IconFilename: "{app}\assets\brand\open-ego.ico"
-Name: "{group}\Open Ego Demo"; Filename: "{app}\OpenEgo-Demo.cmd"; IconFilename: "{app}\assets\brand\open-ego.ico"
+Name: "{group}\Open Ego"; Filename: "{app}\Open Ego.exe"; IconFilename: "{app}\assets\brand\open-ego.ico"
+Name: "{group}\Open Ego Demo"; Filename: "{app}\Open Ego.exe"; Parameters: "--demo"; IconFilename: "{app}\assets\brand\open-ego.ico"
 Name: "{group}\{cm:UninstallProgram,Open Ego}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Open Ego"; Filename: "{app}\OpenEgo.cmd"; IconFilename: "{app}\assets\brand\open-ego.ico"; Tasks: desktopicon
+Name: "{autodesktop}\Open Ego"; Filename: "{app}\Open Ego.exe"; IconFilename: "{app}\assets\brand\open-ego.ico"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addpath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Run]
-Filename: "{app}\OpenEgo.cmd"; Description: "Launch Open Ego"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\Open Ego.exe"; Description: "Launch Open Ego"; Flags: nowait postinstall skipifsilent shellexec
 
 [Code]
 function NeedsAddPath(Param: string): boolean;

@@ -37,6 +37,7 @@ const TOOL_FILES = [
 const SOURCE_DIRS = [
   'apps/cli',
   'apps/panel',
+  'assets/brand',
   'engines/camoucat',
   'engines/shared',
   'packages',

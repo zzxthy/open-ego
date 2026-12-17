@@ -12,17 +12,54 @@ const { writeProfileProxy } = require('./proxy.cjs');
 
 const execFileAsync = promisify(execFile);
 
+const CONSOLE_USER_JS = [
+  'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);',
+  'user_pref("browser.tabs.inTitlebar", 0);',
+  'user_pref("browser.toolbars.bookmarks.visibility", "never");',
+  'user_pref("browser.shell.checkDefaultBrowser", false);',
+  'user_pref("browser.sessionstore.resume_from_crash", false);',
+  'user_pref("browser.startup.homepage_override.mstone", "ignore");',
+  'user_pref("ui.systemUsesDarkTheme", 1);',
+  'user_pref("layout.css.prefers-color-scheme.content-override", 0);',
+  'user_pref("browser.tabs.warnOnClose", false);',
+  'user_pref("browser.link.open_newwindow", 1);',
+].join('\n');
+
+const CONSOLE_USER_CHROME_CSS = [
+  '#TabsToolbar, #nav-bar, #PersonalToolbar, #toolbar-menubar, #sidebar-box, #sidebar-splitter {',
+  '  visibility: collapse !important;',
+  '}',
+  '#navigator-toolbox {',
+  '  border-bottom: none !important;',
+  '}',
+].join('\n');
+
 class PersonalSpaces {
   constructor(store, folder, guest, options = {}) {
     this.store = store;
     this.folder = folder;
     this.guest = guest;
+    this.consoleMode = Boolean(options.consoleMode && !guest);
     this.logger = options.logger;
     this.openUrl = options.openUrl || null;
     this.live = new Map();
     this.opening = new Map();
     this.previews = new Map();
     this.items = store.get('native-spaces', [{ id: 'home', name: guest ? 'Guest Space' : 'Personal', pinned: false }]);
+  }
+
+  rememberBrowserPid(launcherPid, browserPid) {
+    for (const entry of this.live.values()) {
+      if (entry.pid === launcherPid) {
+        entry.browserPid = browserPid;
+        break;
+      }
+    }
+  }
+
+  get primaryBrowserPid() {
+    const active = this.live.get(this.current) || this.live.get('home') || [...this.live.values()][0];
+    return active?.browserPid || active?.pid || 0;
   }
 
   list() {
@@ -126,19 +163,28 @@ class PersonalSpaces {
     }
 
     const work = (async () => {
+      const isConsoleShell = this.consoleMode && key === 'home';
       const profile = this.guest
         ? fs.mkdtempSync(path.join(this.folder, 'guest-'))
-        : path.join(this.folder, key === 'home' ? 'browser' : key);
+        : path.join(this.folder, isConsoleShell ? 'console-shell' : key === 'home' ? 'browser' : key);
       fs.mkdirSync(profile, { recursive: true });
-      const proxy = proxyAddress(this.items.find((s) => s.id === key).proxy, { allowPrivate: true });
-      if (!this.guest) writeProfileProxy(profile, proxy, { allowPrivate: true });
+      if (isConsoleShell) {
+        const chromeDir = path.join(profile, 'chrome');
+        fs.mkdirSync(chromeDir, { recursive: true });
+        fs.writeFileSync(path.join(profile, 'user.js'), CONSOLE_USER_JS + '\n', 'utf8');
+        fs.writeFileSync(path.join(chromeDir, 'userChrome.css'), CONSOLE_USER_CHROME_CSS + '\n', 'utf8');
+      }
+      const proxy = isConsoleShell
+        ? ''
+        : proxyAddress(this.items.find((s) => s.id === key).proxy, { allowPrivate: true });
+      if (!this.guest && !isConsoleShell) writeProfileProxy(profile, proxy, { allowPrivate: true });
       const launchUrl = this.#targetUrl(key);
       const child = spawn(
         runtime.exe,
         ['-no-remote', '-wait-for-browser', '-profile', profile, this.guest ? '-private-window' : '-url', launchUrl],
         { stdio: 'ignore', windowsHide: false }
       );
-      const entry = { profile, exit: null, pid: child.pid, proxy };
+      const entry = { profile, exit: null, pid: child.pid, browserPid: 0, proxy };
       entry.exit = once(child, 'exit')
         .then(([code]) => code)
         .catch(() => 1)

@@ -76,6 +76,11 @@ partial class Shield {
         Placement placement;
 
         static Icon Logo() {
+            try {
+                var embedded = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (embedded != null) return embedded;
+            } catch {
+            }
             using (var b = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(b))
             using (var p = new Pen(Color.White, 5f)) {
@@ -100,6 +105,7 @@ partial class Shield {
             resident = showTray;
             status.Enabled = false;
             menu.Items.Add(IsZh ? "打开 Open Ego" : "Open Open Ego", null, delegate { Console.WriteLine("open"); });
+            menu.Items.Add(IsZh ? "左右分屏 (主窗口 + 任务窗口)" : "Split View (Primary + Tasks)", null, delegate { Console.WriteLine("split"); });
             menu.Items.Add(IsZh ? "收起个人窗口" : "Minimize Personal Window", null, delegate { Collapse(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(status);
@@ -214,6 +220,7 @@ partial class Shield {
                 var proc = Process.GetProcessById((int)pid);
                 if (!String.Equals(proc.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) { proc.Dispose(); return false; }
                 item.browser = proc;
+                Console.WriteLine("bound " + item.launcher.Id + " " + proc.Id);
                 return true;
             } catch (ArgumentException) {
             } catch (InvalidOperationException) {
@@ -238,6 +245,7 @@ partial class Shield {
                     if (hidden && !item.hidden.Contains(w) && GetProp(w, Parked) != new IntPtr(item.launcher.Id)) continue;
                     if (!Match(item, pid)) continue;
                     if (hidden) item.hidden.Add(w);
+                    StyleDarkWindow(w);
                     item.windows.Add(w);
                     break;
                 }

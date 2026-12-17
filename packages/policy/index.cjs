@@ -82,6 +82,65 @@ function origins(values) {
     ),
   ];
 }
+const WILDCARD_ORIGIN_RE =
+  /^(https?):\/\/\*\.([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)(?::(\d{1,5}))?$/i;
+function resourceOrigins(values) {
+  if (values === undefined || values === null) return [];
+  check(Array.isArray(values) && values.length <= 16, 'BAD_RESOURCE_ORIGIN');
+  return [
+    ...new Set(
+      values.map((v) => {
+        check(typeof v === 'string' && v.length <= 256, 'BAD_RESOURCE_ORIGIN');
+        const trimmed = v.trim();
+        const m = WILDCARD_ORIGIN_RE.exec(trimmed);
+        if (m) {
+          const scheme = m[1].toLowerCase();
+          const host = m[2].toLowerCase();
+          const port = m[3] ? Number(m[3]) : null;
+          check(port === null || (port >= 1 && port <= 65535), 'BAD_RESOURCE_ORIGIN');
+          return `${scheme}://*.${host}${port ? ':' + port : ''}`;
+        }
+        check(!trimmed.includes('*'), 'BAD_RESOURCE_ORIGIN');
+        const u = web(trimmed);
+        check(u.pathname === '/' && !u.search && !u.hash, 'BAD_RESOURCE_ORIGIN');
+        return u.origin;
+      })
+    ),
+  ];
+}
+function matchOrigin(raw, allowed, resources = []) {
+  const u = web(raw);
+  if (allowed.includes(u.origin)) return u;
+  for (const pattern of resources || []) {
+    if (pattern === u.origin) return u;
+    const m = WILDCARD_ORIGIN_RE.exec(pattern);
+    if (!m) continue;
+    const scheme = m[1].toLowerCase() + ':';
+    const baseHost = m[2].toLowerCase();
+    const port = m[3] || '';
+    if (u.protocol === scheme && (u.port || '') === port && u.hostname.toLowerCase().endsWith('.' + baseHost)) {
+      return u;
+    }
+  }
+  throw fault('ORIGIN_DENIED');
+}
+function taskProfileName(raw) {
+  if (raw === undefined || raw === null || raw === '') return '';
+  check(typeof raw === 'string' && /^[a-z0-9][a-z0-9_-]{1,31}$/.test(raw), 'BAD_TASK_PROFILE');
+  return raw;
+}
+function adapterIds(values) {
+  if (values === undefined || values === null) return [];
+  check(Array.isArray(values) && values.length <= 8, 'BAD_ADAPTER');
+  return [
+    ...new Set(
+      values.map((v) => {
+        check(typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v), 'BAD_ADAPTER');
+        return v;
+      })
+    ),
+  ];
+}
 function safeName(raw) {
   const x = shortText(raw, 130)
     .replace(/[<>:"/\\|?*]/g, '_')
@@ -156,6 +215,10 @@ module.exports = {
   web,
   origin,
   origins,
+  resourceOrigins,
+  matchOrigin,
+  taskProfileName,
+  adapterIds,
   scopes,
   cleanUrl,
   safeName,

@@ -11,6 +11,9 @@ const {
   redact,
   origin,
   origins,
+  resourceOrigins,
+  taskProfileName,
+  adapterIds,
   scopes,
   web,
   cleanUrl,
@@ -42,6 +45,7 @@ const lowRisk = new Set([
   'download.path',
   'screenshot',
   'pdf',
+  'adapter.capabilities',
 ]);
 const sharedReads = new Set([
   'page',
@@ -98,6 +102,7 @@ const commands = new Set([
   'download.delete',
   'startRecording',
   'stopRecording',
+  'adapter.execute',
   ...lowRisk,
 ]);
 const states = {
@@ -115,6 +120,9 @@ const taskView = (s) => ({
   spaceId: s.id,
   name: s.name,
   profile: s.profile,
+  taskProfile: s.taskProfile || '',
+  resources: s.resourceOrigins || [],
+  adapters: s.adapters || [],
   state: s.state,
   ownership: { owner: s.owner, epoch: s.epoch, controlled: s.state === 'running' },
   reason: s.reason,
@@ -217,11 +225,15 @@ class Broker extends EventEmitter {
     personal = true,
     owner = '',
     allowed = [],
+    resources = [],
+    taskProfile = '',
+    adapters = [],
     capabilities = ['read'],
     ttl = 1800000,
     identity = '',
     token,
     proxy = '',
+    humanApprovedProxy = false,
   } = {}) {
     const autoName = personal && !guest && typeof name === 'string' && !name.trim();
     if (autoName) {
@@ -234,6 +246,7 @@ class Broker extends EventEmitter {
     check(name, 'NAME_REQUIRED');
     check(guest || this.profile(profile), 'PROFILE_NOT_FOUND');
     check(!this.store.pendingDeletion?.has(profile), 'PROFILE_IN_USE');
+    const persistentName = personal ? '' : taskProfileName(taskProfile);
     if (!personal)
       check([...this.spaces.values()].filter((s) => !s.personal && !terminal.has(s.state)).length < 8, 'TASK_LIMIT');
     if (!personal)
@@ -241,21 +254,33 @@ class Broker extends EventEmitter {
         ![...this.spaces.values()].some((s) => !terminal.has(s.state) && s.name === name && s.profile === profile),
         'NAME_CONFLICT'
       );
+    if (persistentName) {
+      check(
+        ![...this.spaces.values()].some(
+          (s) => !s.personal && !terminal.has(s.state) && s.taskProfile === persistentName
+        ),
+        'PROFILE_IN_USE'
+      );
+    }
+    const maxTtl = persistentName ? 28800000 : 3600000;
     const sid = id('s_');
     const s = {
       id: sid,
       name,
       autoName,
       profile: guest ? 'guest_' + sid : profile,
+      taskProfile: persistentName,
       guest,
       personal,
       owner,
-      proxy: proxyAddress(proxy, { allowPrivate: personal || this.allowPrivateProxy }),
+      proxy: proxyAddress(proxy, { allowPrivate: personal || this.allowPrivateProxy || humanApprovedProxy }),
       scopes: personal ? [] : scopes(capabilities),
       origins: personal ? [] : origins(allowed),
+      resourceOrigins: personal ? [] : resourceOrigins(resources),
+      adapters: personal ? [] : adapterIds(adapters),
       token: token || id('t_'),
       epoch: 1,
-      until: Date.now() + Math.max(1000, Math.min(Number(ttl) || 1800000, 3600000)),
+      until: Date.now() + Math.max(1000, Math.min(Number(ttl) || 1800000, maxTtl)),
       identity: shortText(identity, 120),
       state: personal ? 'personal' : 'running',
       reason: '',
@@ -539,8 +564,8 @@ class Broker extends EventEmitter {
   manual(s) {
     if (s.state !== 'manual') this.revoke(s, 'manual', 'USER_IN_CONTROL');
   }
-  waitHuman(s, reason, page) {
-    if (this.explicitHandoff && reason !== 'REQUESTED_BY_AGENT') return;
+  waitHuman(s, reason, page, { explicit = false } = {}) {
+    if (this.explicitHandoff && !explicit && reason !== 'REQUESTED_BY_AGENT') return;
     if (!['running', 'review'].includes(s.state)) return;
     if (page) s.active = page.id;
     this.revoke(s, 'waiting', reason);
@@ -560,7 +585,7 @@ class Broker extends EventEmitter {
       const now = await this.browser.resume(s, p);
       check(!now.protected, 'HUMAN_REQUIRED');
       if (!this.explicitHandoff) check(!now.sensitive, 'HUMAN_REQUIRED');
-      check(!now.opaque, 'UNOBSERVABLE');
+      if (!this.explicitHandoff) check(!now.opaque, 'UNOBSERVABLE');
       check(!s.identity || now.identity === s.identity, 'IDENTITY_MISMATCH');
     }
     check(s.epoch === epoch, 'CONTROL_LOST');
@@ -584,12 +609,17 @@ class Broker extends EventEmitter {
     const name = shortText(req.name, 72);
     check(name, 'NAME_REQUIRED');
     const ticket = id('rq_');
+    const persistentName = taskProfileName(req.taskProfile);
+    const maxTtl = persistentName ? 28800000 : 3600000;
     const requested = {
       name,
       profile: req.profile || 'default',
+      taskProfile: persistentName,
       allowed: origins(req.allowed),
+      resources: resourceOrigins(req.resources),
+      adapters: adapterIds(req.adapters),
       capabilities: scopes(req.capabilities || ['read']),
-      ttl: budget(req.ttl, 1800000, 3600000),
+      ttl: budget(req.ttl, 1800000, maxTtl),
       identity: shortText(req.identity, 120),
     };
     check(this.profile(requested.profile), 'PROFILE_NOT_FOUND');
@@ -600,8 +630,17 @@ class Broker extends EventEmitter {
       const s = this.getSpace(req.claim);
       check(!s.personal && !terminal.has(s.state), 'NOT_CLAIMABLE');
       check(requested.profile === s.profile, 'PROFILE_MISMATCH');
+      check(req.taskProfile === undefined || requested.taskProfile === (s.taskProfile || ''), 'PROFILE_MISMATCH');
       check(req.proxy === undefined || requested.proxy === s.proxy, 'PROXY_LOCKED');
+      requested.taskProfile = s.taskProfile || '';
       requested.proxy = s.proxy;
+    } else if (persistentName) {
+      check(
+        ![...this.spaces.values()].some(
+          (s) => !s.personal && !terminal.has(s.state) && s.taskProfile === persistentName
+        ),
+        'PROFILE_IN_USE'
+      );
     }
     this.pending.set(ticket, {
       ticket,
@@ -638,6 +677,8 @@ class Broker extends EventEmitter {
         s.owner = r.agent;
         s.token = id('t_');
         s.origins = r.allowed;
+        s.resourceOrigins = r.resources || [];
+        s.adapters = r.adapters || [];
         s.scopes = r.capabilities;
         s.identity = r.identity;
         s.until = Date.now() + r.ttl;
@@ -884,7 +925,14 @@ class Broker extends EventEmitter {
       if (op === 'goto') web(args.url, s.origins);
       if (op === 'goto') budget(args.timeout, 30000);
       if (op === 'close') check(p.openedBy !== 'user', 'USER_PAGE_PROTECTED');
-      const meta = p.url && !p.error ? await this.browser.inspect(s, p, { ...args, op }) : {};
+      if (op === 'adapter.capabilities') {
+        const result = await this.browser.execute(s, p, op, args, guard, signal, null);
+        guard();
+        this.change(s, op, 'OK', actionHash, false);
+        return result;
+      }
+      const skipInspect = op === 'adapter.execute';
+      const meta = !skipInspect && p.url && !p.error ? await this.browser.inspect(s, p, { ...args, op }) : {};
       guard();
       if (s.identity && p.url && !p.error && s.identity !== meta.identity) {
         this.waitHuman(s, 'IDENTITY_MISMATCH', p);
@@ -921,6 +969,9 @@ class Broker extends EventEmitter {
         else if (op === 'pdf') result = await this.browser.exportPdf(s, p, args, guard);
         else result = await this.browser.execute(s, p, op, args, guard, signal, approval);
         if (op !== 'close') guard();
+        if (op === 'adapter.execute' && result?.ok === false && result?.blocked === true && args.autoHandoff === true) {
+          this.waitHuman(s, result.code || 'REQUESTED_BY_AGENT', p, { explicit: true });
+        }
         if (mutation) {
           this.store.completeAction(key, actionHash, s.id, op, 'OK');
           this.cache.set(key, result);
@@ -961,6 +1012,11 @@ class Broker extends EventEmitter {
             'UNOBSERVABLE',
             'NO_DIALOG',
             'NO_CHOOSER',
+            'ADAPTER_NOT_CONFIGURED',
+            'ADAPTER_NOT_APPROVED',
+            'BAD_ADAPTER',
+            'BAD_ADAPTER_CONFIG',
+            'ACTION_NOT_SUPPORTED',
           ];
           if (!navigation && !definite.includes(code)) {
             code = 'OUTCOME_UNKNOWN';

@@ -13,6 +13,8 @@ Use this skill when interacting with the user's locally installed **Open Ego** b
 
 1. **Never ask for or embed pairing codes or session tokens in chat or config files.** Pairing must happen locally in the user's terminal using `$ROOT\open-ego.cmd pair`.
 2. **Use exact allowed origins** (scheme + host + optional port) when calling `open_ego_createTaskSpace`.
+   - For modern SPAs (such as Discord), supply read-only CDN/verification domains in `resources` (e.g. `["https://*.discordapp.com", "https://*.discordapp.net", "https://*.hcaptcha.com"]`) and an isolated persistent `taskProfile` (e.g. `"discord"`) to retain task login state across restarts without sharing personal browser data.
+   - When host-trusted site adapters are explicitly configured in `<dataDir>/adapters.json`, request `adapters: ["discord"]` at TaskSpace creation and invoke semantic actions via `open_ego_adapter_capabilities` / `open_ego_adapter_execute` (never arbitrary JS).
 3. **Prefer `p1` reuse** instead of opening unnecessary tabs. Refresh snapshots after navigation or handback.
 4. **Respect explicit handoff**:
    - When authentication, MFA/OTP, CAPTCHA, or human review is needed, call `open_ego_handOff`, tell the user what needs attention, and call `open_ego_waitForControl`.

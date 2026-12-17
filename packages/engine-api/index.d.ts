@@ -2,12 +2,15 @@
 export interface Scope {
   readonly id: string;
   readonly profile: string;
+  readonly taskProfile?: string;
   readonly personal: boolean;
   readonly guest: boolean;
   readonly proxy: string;
   readonly until: number;
   readonly scopes: readonly string[];
   readonly origins: readonly string[];
+  readonly resourceOrigins?: readonly string[];
+  readonly adapters?: readonly string[];
   readonly epoch: number;
   readonly state: string;
   readonly identity: string;

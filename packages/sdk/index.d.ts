@@ -22,6 +22,9 @@ export interface SpaceDescriptor {
   ownership: Ownership;
   state: SpaceState;
   profile: string;
+  taskProfile?: string;
+  resources?: string[];
+  adapters?: string[];
   reason: string;
   expires: number;
 }
@@ -40,6 +43,9 @@ export interface Handle {
 export interface RequestOptions {
   name: string;
   allowed: string[];
+  resources?: string[];
+  taskProfile?: string;
+  adapters?: string[];
   url?: string;
   profile?: string;
   proxy?: string;
@@ -224,6 +230,13 @@ export declare class Page {
   /** In the native engine, opens the OS file picker without accepting local paths or pre-issued tokens. */
   setInputFiles(target: Target, options?: FrameOptions): Promise<{ count: number }>;
   waitForFileChooser(options?: FrameOptions): Promise<FileChooser>;
+  adapterCapabilities(site?: string): Promise<unknown>;
+  runAdapter(
+    site: string | undefined,
+    action: string,
+    input?: Record<string, unknown>,
+    options?: { autoHandoff?: boolean }
+  ): Promise<unknown>;
   close(): Promise<boolean>;
   mouse: {
     click(x: number, y: number): Promise<unknown>;

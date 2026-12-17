@@ -2,6 +2,43 @@
 const { check, origin, digest } = require('../../packages/policy/index.cjs');
 const { privateState } = require('./private.cjs');
 const { randomBytes } = require('node:crypto');
+const SAFE_NAMED_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'Enter',
+  'Escape',
+  'Tab',
+  'Backspace',
+  'Delete',
+  'Home',
+  'End',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+]);
+const SAFE_MODIFIER_KEYS = new Set(['a', 'b', 'i', 'u', 'z', 'y', 'k', 'home', 'end', 'backspace', 'delete', 'enter']);
+
+function normalizeSafeKey(rawKey) {
+  const parts = String(rawKey || '')
+    .split('+')
+    .map((part) => (part === 'ControlOrMeta' ? (process.platform === 'darwin' ? 'Meta' : 'Control') : part));
+  const key = parts.pop();
+  const modifiers = parts;
+  check(
+    (key.length === 1 || SAFE_NAMED_KEYS.has(key)) &&
+      modifiers.every((x) => ['Shift', 'Control', 'Alt', 'Meta'].includes(x)),
+    'UNSAFE_KEY'
+  );
+  check(
+    !(modifiers.includes('Control') || modifiers.includes('Meta')) || SAFE_MODIFIER_KEYS.has(key.toLowerCase()),
+    'UNSAFE_KEY'
+  );
+  return { key, modifiers, chord: [...modifiers, key].join('+') };
+}
+
 // Host-specific transports supply frame identity and a fixed observation probe.
 function createObserver({ ask, frames, frameKey, nativeLinks = false }) {
   function findFrame(wc, s, p, args = {}) {
@@ -151,36 +188,9 @@ function createObserver({ ask, frames, frameKey, nativeLinks = false }) {
     if (op.startsWith('keyboard.') || op === 'press') {
       if (['keyboard.insertText', 'keyboard.paste', 'keyboard.type'].includes(op)) action = 'insert';
       else {
-        const parts = String(key || '').split('+');
-        key = parts.pop();
-        modifiers = parts;
-        check(
-          (key.length === 1 ||
-            [
-              'Shift',
-              'Control',
-              'Alt',
-              'Meta',
-              'Enter',
-              'Escape',
-              'Tab',
-              'Backspace',
-              'Delete',
-              'Home',
-              'End',
-              'ArrowLeft',
-              'ArrowRight',
-              'ArrowUp',
-              'ArrowDown',
-            ].includes(key)) &&
-            modifiers.every((x) => ['Shift', 'Control', 'Alt', 'Meta'].includes(x)),
-          'UNSAFE_KEY'
-        );
-        check(
-          !(modifiers.includes('Control') || modifiers.includes('Meta')) ||
-            ['a', 'b', 'i', 'u', 'z', 'y'].includes(key.toLowerCase()),
-          'UNSAFE_KEY'
-        );
+        const parsed = normalizeSafeKey(key);
+        key = parsed.key;
+        modifiers = parsed.modifiers;
         phase = op.split('.')[1] || 'press';
         action = 'key';
         value = key;
@@ -220,4 +230,4 @@ function createObserver({ ask, frames, frameKey, nativeLinks = false }) {
   }
   return { frames, findFrame, frameKey, ask, inspect, snapshot, act };
 }
-module.exports = { createObserver };
+module.exports = { createObserver, normalizeSafeKey };

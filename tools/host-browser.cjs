@@ -31,6 +31,21 @@ const { spaceId, page, timeout, url, key, value, point } = {
 const options = {
   name: str,
   allowed: strings,
+  resources: {
+    type: 'array',
+    items: str,
+    description: 'Optional read-only subresource origins or subdomain patterns (e.g. https://*.discordapp.com).',
+  },
+  taskProfile: {
+    type: 'string',
+    description:
+      'Optional isolated persistent task profile slug (e.g. "discord") kept separate from personal spaces across restarts.',
+  },
+  adapters: {
+    type: 'array',
+    items: str,
+    description: 'Optional host-configured trusted site adapter IDs (e.g. ["discord"]) requiring explicit approval.',
+  },
   url,
   proxy: {
     type: 'string',
@@ -38,7 +53,7 @@ const options = {
       'Optional public proxy (http://host:port or socks5://host:port without credentials; loopback/private targets are rejected for agents). User can edit at approval. Immutable on claim.',
   },
   capabilities: { type: 'array', items: { enum: ['read', 'navigate', 'interact', 'capture', 'files'] } },
-  ttl: { type: 'integer', minimum: 1000, maximum: 3600000 },
+  ttl: { type: 'integer', minimum: 1000, maximum: 28800000 },
   timeout: { type: 'integer', minimum: 1000, maximum: 120000 },
   identity: str,
   profile: str,
@@ -71,6 +86,7 @@ const READ_ONLY_OPS = new Set([
   'waitForFunction',
   'evaluate',
   'fetch',
+  'adapter.capabilities',
 ]);
 
 const DESTRUCTIVE_OPS = new Set([
@@ -97,6 +113,7 @@ const DESTRUCTIVE_OPS = new Set([
   'keyboard.insertText',
   'keyboard.type',
   'keyboard.paste',
+  'adapter.execute',
   'batch',
 ]);
 
@@ -248,6 +265,15 @@ for (const op of ['evaluate', 'fetch']) {
     ['extractor']
   );
 }
+tab('adapter.capabilities', 'Inspect host-configured trusted site adapters approved for this TaskSpace.', {
+  site: str,
+});
+tab(
+  'adapter.execute',
+  'Run a semantic action on a host-trusted site adapter approved for this TaskSpace.',
+  { site: str, action: str, input: { type: 'object' }, autoHandoff: flag },
+  ['action']
+);
 
 const pageOps = [...specs.values()].filter((t) => t.kind === 'page').map((t) => t.op);
 task(

@@ -4,10 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { check, fault, web, origin, cleanUrl, redact, id } = require('../../packages/policy/index.cjs');
+const { check, fault, web, matchOrigin, origin, cleanUrl, redact, id } = require('../../packages/policy/index.cjs');
 const { Files } = require('../../packages/broker/files.cjs');
 const { privateState, forget } = require('../shared/private.cjs');
+const { normalizeSafeKey } = require('../shared/observation.cjs');
 const { Shield } = require('./shield.cjs');
+const { TrustedAdapterHost } = require('./adapter-host.cjs');
 const runtime = require('./runtime.cjs');
 const dom = require('./observer.cjs');
 const { proxyAddress, LOOPBACK_BYPASS } = require('../../packages/policy/proxy.cjs');
@@ -53,6 +55,7 @@ class Camoucat {
     this.incoming = new WeakMap();
     this.registerChains = new WeakMap();
     this.chooseFile = chooseFile;
+    this.adapterHost = new TrustedAdapterHost({ folder, site, logger: this.logger?.child('adapter') });
   }
 
   connect(events) {
@@ -70,8 +73,14 @@ class Camoucat {
 
   async start(s) {
     check(!s.personal, 'PERSONAL_BROWSER_IS_NATIVE');
-    const profile = this.standby ? null : fs.mkdtempSync(path.join(this.folder, 'task-'));
-    const entry = { profile, s, closed: false };
+    const persistent = Boolean(s.taskProfile);
+    const profile = persistent
+      ? path.join(this.folder, 'task-profiles', s.taskProfile)
+      : this.standby
+        ? null
+        : fs.mkdtempSync(path.join(this.folder, 'task-'));
+    if (persistent) fs.mkdirSync(profile, { recursive: true });
+    const entry = { profile, persistent, s, closed: false };
     const failure = () => {
       if (entry.closed) return;
       this.logger?.warn('task.window_closed', { spaceId: s.id });
@@ -82,7 +91,7 @@ class Camoucat {
       const options = { viewport: null, acceptDownloads: s.scopes.includes('files'), serviceWorkers: 'block' };
       const proxy = proxyAddress(s.proxy, { allowPrivate: true });
       if (proxy) options.proxy = { server: proxy, bypass: LOOPBACK_BYPASS };
-      if (this.standby) {
+      if (this.standby && !persistent) {
         entry.warm = this.standby.state === 'warm';
         entry.browser = await this.standby.take();
         entry.context = await entry.browser.newContext(options);
@@ -126,8 +135,22 @@ class Camoucat {
 
       await context.route('**/*', async (route) => {
         const req = route.request();
+        let isMainFrameNav = false;
         try {
-          web(req.url(), s.origins);
+          isMainFrameNav = req.isNavigationRequest() && req.frame() === req.frame().page().mainFrame();
+        } catch {
+          isMainFrameNav = req.isNavigationRequest();
+        }
+        const allowResourceMatch =
+          !isMainFrameNav &&
+          Boolean(s.resourceOrigins?.length) &&
+          (['GET', 'HEAD', 'OPTIONS'].includes(req.method()) || s.state === 'manual');
+        try {
+          if (allowResourceMatch) {
+            matchOrigin(req.url(), s.origins, s.resourceOrigins);
+          } else {
+            web(req.url(), s.origins);
+          }
           if (this.site) web(req.url(), this.site.origins);
           const kept = s.state === 'finished' && entry.shield.state?.mode === 'finished';
           check(!entry.closed && (kept || (!TERMINAL_STATES.has(s.state) && s.until > Date.now())), 'CONTROL_LOST');
@@ -135,11 +158,11 @@ class Camoucat {
             check(s.state === 'running' && s.scopes.includes('interact'), 'CAPABILITY_DENIED');
           }
           // Enforce navigate capability for non-initial main-frame navigations by agent
-          if (req.isNavigationRequest() && s.state === 'running' && !kept && !s.scopes.includes('navigate')) {
+          if (isMainFrameNav && s.state === 'running' && !kept && !s.scopes.includes('navigate')) {
             try {
               const source = req.frame().page();
               const tab = [...this.views.values()].find((v) => v.entry === entry && v.page === source);
-              if (tab && tab.p.doc > 0 && req.frame() === source.mainFrame()) {
+              if (tab && tab.p.doc > 0) {
                 check(false, 'CAPABILITY_DENIED');
               }
             } catch (e) {
@@ -169,7 +192,11 @@ class Camoucat {
               } catch {
                 throw fault('INVALID_URL');
               }
-              web(dest, s.origins);
+              if (allowResourceMatch) {
+                matchOrigin(dest, s.origins, s.resourceOrigins);
+              } else {
+                web(dest, s.origins);
+              }
               if (this.site) web(dest, this.site.origins);
             }
             await route.fulfill({ response });
@@ -194,20 +221,36 @@ class Camoucat {
         }
       });
 
-      await context.routeWebSocket('**/*', (socket) => socket.close());
+      await context.routeWebSocket('**/*', (socket) => {
+        try {
+          const rawWs = socket.url();
+          const httpEquiv = rawWs.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:');
+          if (s.resourceOrigins?.length) {
+            matchOrigin(httpEquiv, s.origins, s.resourceOrigins);
+            if (this.site) web(httpEquiv, this.site.origins);
+            socket.connectToServer();
+            return;
+          }
+        } catch {}
+        socket.close();
+      });
       return entry;
     } catch (e) {
       this.logger?.error('task.start_failed', { spaceId: s.id, err: e });
       entry.closed = true;
       entry.shield?.close();
       await (entry.browser || entry.context)?.close().catch(() => {});
-      if (profile) await this.removeProfile(profile).catch(() => {});
+      if (profile && !persistent) await this.removeProfile(profile).catch(() => {});
       throw e;
     }
   }
 
   async removeProfile(profile) {
-    check(path.dirname(profile) === this.folder && /^task-[\w-]+$/.test(path.basename(profile)), 'BAD_PROFILE');
+    const base = path.basename(profile);
+    check(
+      path.dirname(profile) === this.folder && base !== 'task-profiles' && /^task-[\w-]+$/.test(base),
+      'BAD_PROFILE'
+    );
     await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
   }
 
@@ -382,10 +425,23 @@ class Camoucat {
     p.loading = true;
     p.loaded = false;
     try {
-      await v.page.goto(url, { waitUntil: 'load', timeout: options.timeout || 30000 });
+      await v.page.goto(url, { waitUntil: options.waitUntil || 'load', timeout: options.timeout || 30000 });
       await this.loaded(v);
       return { url: cleanUrl(p.url), title: p.title, document: p.doc };
     } catch (e) {
+      if (e.name === 'TimeoutError') {
+        try {
+          const committedUrl = v.page.url();
+          if (committedUrl && committedUrl !== 'about:blank' && s.origins.includes(origin(committedUrl))) {
+            const ready = await v.page.evaluate(() => document.readyState).catch(() => 'loading');
+            if (ready !== 'loading') {
+              p.url = committedUrl;
+              await this.loaded(v);
+              return { url: cleanUrl(p.url), title: p.title, document: p.doc, partial: true };
+            }
+          }
+        } catch {}
+      }
       this.logger?.warn('page.navigate_failed', { spaceId: s.id, url: cleanUrl(url), err: e });
       p.loading = false;
       p.loaded = false;
@@ -566,6 +622,59 @@ class Camoucat {
       }
     }
 
+    if (op === 'adapter.capabilities') {
+      return this.adapterHost.capabilities({ s, site: a.site });
+    }
+    if (op === 'adapter.execute') {
+      return this.adapterHost.execute({
+        view: v,
+        s,
+        p,
+        site: a.site,
+        action: a.action,
+        input: a.input,
+        guard,
+        signal,
+        onSync: () => this.loaded(v),
+        snapshot: (opts) => dom.snapshot(v, s, p, opts, guard),
+      });
+    }
+
+    // Native Playwright keyboard dispatch on main frame so modern rich editors (Slate/ProseMirror/Monaco)
+    // receive genuine trusted browser keyboard events while preserving Open Ego's safe-key & target checks.
+    if (['keyboard.insertText', 'keyboard.type', 'keyboard.paste'].includes(op) && (!a.frame || a.frame === 0)) {
+      const text = a.value;
+      check(typeof text === 'string' && text.length <= 32768, 'BAD_ARGUMENT');
+      const editable = await v.page.evaluate(() => {
+        let e = document.activeElement;
+        while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+        if (!e) return false;
+        if (e.isContentEditable) return true;
+        if (e.tagName === 'TEXTAREA') return !e.readOnly && !e.disabled;
+        if (e.tagName === 'INPUT') {
+          return (
+            !e.readOnly &&
+            !e.disabled &&
+            !['password', 'hidden', 'file', 'submit', 'checkbox', 'radio'].includes(e.type)
+          );
+        }
+        return false;
+      });
+      check(editable, 'UNSAFE_TARGET');
+      guard();
+      await v.page.keyboard.insertText(text);
+      guard();
+      return { length: text.length };
+    }
+    if (['keyboard.press', 'keyboard.down', 'keyboard.up'].includes(op) && (!a.frame || a.frame === 0)) {
+      const { chord } = normalizeSafeKey(a.key);
+      guard();
+      const method = op.split('.')[1];
+      await v.page.keyboard[method](chord);
+      guard();
+      return true;
+    }
+
     check(
       /^(click|dblclick|hover|dragAndDrop|fill|focus|press|selectOption|keyboard\..+|mouse\..+)$/.test(op),
       'UNSUPPORTED_OPERATION'
@@ -663,7 +772,7 @@ class Camoucat {
         entry.s.pages.clear();
         entry.s.active = '';
         try {
-          if (entry.profile) await this.removeProfile(entry.profile);
+          if (entry.profile && !entry.persistent) await this.removeProfile(entry.profile);
         } catch (err) {
           this.logger?.warn('task.profile_cleanup_failed', { spaceId: s.id, err });
         } finally {

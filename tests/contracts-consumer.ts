@@ -35,12 +35,17 @@ export async function controlledExample(code: string, localOrigin: string) {
     name: 'Read fixture',
     url: localOrigin,
     allowed: [localOrigin],
+    resources: ['https://*.discordapp.com'],
+    taskProfile: 'discord',
+    adapters: ['discord'],
     capabilities: requested,
     identity: 'fixture-team',
     ttl: 120000,
     timeout: 20000,
   });
   const opened: Page = task.page();
+  const adapterCaps = await opened.adapterCapabilities('discord');
+  const adapterOut = await opened.runAdapter('discord', 'getSessionState', {}, { autoHandoff: true });
   const addressed: Page = await client.page(task.handle(), 'p1');
   const controls = await task.waitForControl({ timeout: 18000 });
   if (!controls.ownership.controlled) throw new Error('Handoff');
@@ -79,6 +84,8 @@ export async function controlledExample(code: string, localOrigin: string) {
     image,
     scroll,
     roundStatus,
+    adapterCaps,
+    adapterOut,
   };
 }
 

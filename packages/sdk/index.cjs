@@ -385,6 +385,19 @@ class Page {
     return new FileChooser(this, await this.invoke('waitForFileChooser', options));
   }
 
+  adapterCapabilities(site) {
+    return this.invoke('adapter.capabilities', site ? { site } : {});
+  }
+
+  runAdapter(site, action, input = {}, options = {}) {
+    return this.invoke('adapter.execute', {
+      ...(site ? { site } : {}),
+      action,
+      input,
+      ...(options.autoHandoff ? { autoHandoff: true } : {}),
+    });
+  }
+
   cdp() {
     throw fault('RAW_PROTOCOL_DISABLED');
   }

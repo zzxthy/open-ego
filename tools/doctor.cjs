@@ -91,7 +91,7 @@ function diagnose(options = {}) {
   let orphanGuests = 0;
   if (fs.existsSync(dataDir)) {
     for (const entry of fs.readdirSync(dataDir)) {
-      if (/^task-[\w-]+$/.test(entry)) orphanTasks++;
+      if (entry !== 'task-profiles' && /^task-[\w-]+$/.test(entry)) orphanTasks++;
       if (/^guest-[\w-]+$/.test(entry)) orphanGuests++;
     }
   }

@@ -30,7 +30,7 @@ function parseCookies(header) {
 function cleanupOrphanTempDirs(folder, logger) {
   if (!folder || !fs.existsSync(folder)) return;
   for (const name of fs.readdirSync(folder)) {
-    if (!/^(?:task|guest)-[\w-]+$/.test(name)) continue;
+    if (name === 'task-profiles' || !/^(?:task|guest)-[\w-]+$/.test(name)) continue;
     const full = path.join(folder, name);
     try {
       const st = fs.lstatSync(full);
@@ -135,6 +135,9 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
         name: r.name,
         owner: broker.clients.get(r.agent)?.label,
         allowed: r.allowed,
+        resources: r.resources || [],
+        taskProfile: r.taskProfile || '',
+        adapters: r.adapters || [],
         scopes: r.capabilities,
         ttl: r.ttl,
         claim: r.claim,
@@ -153,6 +156,8 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
       pages: s.pages.size,
       document: s.pages.get(s.active)?.doc,
       proxy: s.proxy,
+      taskProfile: s.taskProfile || '',
+      adapters: s.adapters || [],
       preview: s.state === 'running' && s.scopes.includes('capture') && s.pages.get(s.active)?.loaded,
       sharing:
         s.state === 'manual'
@@ -257,7 +262,10 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
             'ORIGIN_DENIED'
           );
         // Human explicitly editing the proxy field in the panel may choose a local proxy tool
-        if (!r.claim && value !== undefined) r.proxy = proxyAddress(value, { allowPrivate: true });
+        if (!r.claim && value !== undefined) {
+          r.proxy = proxyAddress(value, { allowPrivate: true });
+          r.humanApprovedProxy = Boolean(r.proxy);
+        }
       }
       await broker.decide(key, op === 'accept');
       return true;

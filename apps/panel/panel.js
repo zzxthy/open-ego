@@ -73,6 +73,9 @@ const I18N = {
     spaceHome: ' · 空间首页',
     requestTitle: (owner, claim, name) => `${owner} 申请${claim ? '认领' : '创建'}任务 · ${name}`,
     requestMinutes: (scopes, min) => `${scopes} · ${min} 分钟`,
+    requestTaskProfile: (name) => `独立持久化资料：${name}（与个人空间隔离，保留本任务登录态）`,
+    requestResources: (list) => `静态资源域：${list}`,
+    requestAdapters: (list) => `受信任站点适配器：${list}`,
     interactNote: '此任务可以在上述站点提交表单，操作时不再逐项询问。',
     taskProxyLabel: '该任务的 IP 代理',
     taskProxyPlaceholder: '默认网络，或输入 HTTP / SOCKS5 地址',
@@ -200,6 +203,9 @@ const I18N = {
     spaceHome: ' · Space home',
     requestTitle: (owner, claim, name) => `${owner} requested to ${claim ? 'claim' : 'create'} · ${name}`,
     requestMinutes: (scopes, min) => `${scopes} · ${min} min`,
+    requestTaskProfile: (name) => `Persistent task profile: ${name} (isolated from personal spaces)`,
+    requestResources: (list) => `Read-only resources: ${list}`,
+    requestAdapters: (list) => `Trusted site adapters: ${list}`,
     interactNote: 'This task may submit forms on the approved origins without per-click prompts.',
     taskProxyLabel: 'Task IP Proxy',
     taskProxyPlaceholder: 'Default network, or http:// / socks5:// address',
@@ -753,6 +759,9 @@ function draw() {
       const card = node(el('requests'), 'div');
       node(card, 'strong', s.requestTitle(r.owner, r.claim, r.name));
       node(card, 'p', r.allowed.join('  ·  '));
+      if (r.resources?.length) node(card, 'p', s.requestResources(r.resources.join(', ')));
+      if (r.taskProfile) node(card, 'p', s.requestTaskProfile(r.taskProfile));
+      if (r.adapters?.length) node(card, 'p', s.requestAdapters(r.adapters.join(', ')));
       node(card, 'p', s.requestMinutes(r.scopes.join(' / '), Math.ceil(r.ttl / 60000)));
       if (r.scopes.includes('interact')) node(card, 'p', s.interactNote);
       const label = node(card, 'label', s.taskProxyLabel);

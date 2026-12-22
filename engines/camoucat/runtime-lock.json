@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "platform": "win32-x64",
   "camoucat": {
-    "version": "159.0-beta.48",
+    "version": "159.0-beta.52",
     "archiveName": "win.zip",
-    "url": "https://github.com/daijro/camoucat/releases/download/v159.0-beta.48/camoucat-159.0-beta.48-win.x86_64.zip",
-    "sha256": "680adb4fe1f55bfd558a37fe7066ec9f1fa399f618b48e8c0387a24e59661e03",
+    "url": "https://github.com/daijro/camoucat/releases/download/v159.0-beta.52/camoucat-159.0-beta.52-win.x86_64.zip",
+    "sha256": "533377a4272998a686dc512e5f20e548b6c8841fd9614084e121b0d5d8182e2b",
     "license": "MPL-2.0",
     "binaries": {
-      "camoucat.exe": "56c5d5dd35128f51efe012a77f01a36f605c78c2e8401d6faefae655b9db9660",
-      "xul.dll": "151ced070d885c5b3d415911b02f0e3a7c75f4669403ae3eb01ae7d3f783a280"
+      "camoucat.exe": "7415a251725cbd4ad073606ec85359abf7664a4798b1ac47404c26ff680004bb",
+      "xul.dll": "59097138ae45e64bc3e980d9696291b04c658a06f7e390d179774174562ee5b3"
     },
     "branding": {
-      "originalOmniJaSha256": "9dac5fb7e5e5f830c03ac0e74b0f7223213cf66cd09a1f922cb3bbec45778ac6",
-      "brandedOmniJaSha256": "2b7965e1d911bea764f170c5b70cd3cc74f460222f03e1070bf9a8f5d539b064"
+      "originalOmniJaSha256": "2324feb9a5f81bdb7c2652a6c0c926b2f96d0fc8044b6a68d8c8b6ca71d9a482",
+      "brandedOmniJaSha256": "2a29355218546afed3d1b801a08010a4267905d2746b0f66cf308eeb01eb406f"
     },
     "bundledAddons": [
       {

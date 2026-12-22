@@ -28,6 +28,16 @@ Most browser automation tools hand an agent a raw debugging port attached to you
 
 ---
 
+## Demo
+
+<p align="center">
+  <img src="./docs/assets/open-ego-demo.gif" alt="Open Ego walkthrough: local pairing, per-task approval, isolated task execution with Agent cursor HUD, and one-click human handoff" width="92%" />
+  <br />
+  <sub><em>12 s walkthrough using the built-in synthetic demo site: local pairing → per-task approval → isolated task execution with live Agent cursor HUD → one-click human handoff.</em></sub>
+</p>
+
+---
+
 ## Highlights
 
 - **Strict Profile Isolation** — Each personal space keeps its own browser profile, cookies, storage, and optional proxy. Agent task spaces run in disposable temporary profiles (or explicitly approved `taskProfile` slugs) and never copy credentials from personal spaces.

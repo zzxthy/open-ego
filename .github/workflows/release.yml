@@ -41,11 +41,15 @@ jobs:
         id: collect
         shell: pwsh
         run: |
+          $pkgVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $releaseRoot = Join-Path $env:LOCALAPPDATA "OpenEgoDev\releases"
           $latest = Get-ChildItem $releaseRoot -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
-          Copy-Item "$($latest.FullName)\*.zip" release-artifacts\
-          Copy-Item "$($latest.FullName)\*.sha256" release-artifacts\
+          $builtZip = Get-ChildItem $latest.FullName -Filter "*.zip" | Select-Object -First 1
+          $canonicalName = "Open-Ego-win-x64-$pkgVer.zip"
+          Copy-Item $builtZip.FullName (Join-Path release-artifacts $canonicalName)
+          $sha = (Get-FileHash (Join-Path release-artifacts $canonicalName) -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  $canonicalName`n" | Set-Content (Join-Path release-artifacts "$canonicalName.sha256") -NoNewline
           Copy-Item "$($latest.FullName)\sbom.cdx.json" release-artifacts\
           Copy-Item "$($latest.FullName)\manifest.json" release-artifacts\
           Get-ChildItem release-artifacts

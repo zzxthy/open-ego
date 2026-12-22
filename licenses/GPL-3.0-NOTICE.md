@@ -8,7 +8,7 @@ Portable distributions of Open Ego retain the upstream Camoucat add-on directory
   (and online at https://www.gnu.org/licenses/gpl-3.0.txt).
 - **Corresponding Source Code**:
   - Upstream repository: https://github.com/gorhill/uBlock
-  - Camoucat distribution archive: https://github.com/daijro/camoucat/releases/tag/v159.0-beta.48
+  - Camoucat distribution archive: https://github.com/daijro/camoucat/releases/tag/v159.0-beta.52
   - All extension source scripts and assets are also present directly under `runtime/addons/UBO/`.
 - **Aggregation Boundary**:
   uBlock Origin is bundled solely as an independent browser add-on inside the

@@ -51,17 +51,17 @@ const options = {
   resources: {
     type: 'array',
     items: str,
-    description: 'Optional read-only subresource origins or subdomain patterns (e.g. https://*.discordapp.com).',
+    description: 'Optional read-only subresource origins or subdomain patterns (e.g. https://*.static.example.com).',
   },
   taskProfile: {
     type: 'string',
     description:
-      'Optional isolated persistent task profile slug (e.g. "discord") kept separate from personal spaces across restarts.',
+      'Optional isolated persistent task profile slug (e.g. "my-app") kept separate from personal spaces across restarts.',
   },
   adapters: {
     type: 'array',
     items: str,
-    description: 'Optional host-configured trusted site adapter IDs (e.g. ["discord"]) requiring explicit approval.',
+    description: 'Optional host-configured trusted site adapter IDs (e.g. ["example"]) requiring explicit approval.',
   },
   url,
   proxy: {

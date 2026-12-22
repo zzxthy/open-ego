@@ -43,14 +43,16 @@ Switching verifies every file hash in `manifest.json` before updating `current.j
   ```powershell
   iscc /DAppVersion=1.0.0 /DSourceDir="<path-to-Open-Ego-folder>" packaging\installer.iss
   ```
-- **WinGet / Scoop**: Templates are maintained in `packaging/winget-manifest.yaml` and `packaging/scoop-manifest.json` (update `InstallerSha256` / `hash` from the release `.zip.sha256`).
+- **WinGet / Scoop**: Templates are maintained in `packaging/winget-manifest.yaml` and `packaging/scoop-manifest.json`. GitHub Actions (`.github/workflows/release.yml`) publishes a canonical versioned archive `Open-Ego-win-x64-<version>.zip` + `.sha256` matching those manifest URLs; replace `REPLACE_WITH_RELEASE_ZIP_SHA256` with the published checksum when submitting to WinGet/Scoop.
 
-## 5. Third-Party Compliance Verification
+## 5. Runtime Lock & Third-Party Compliance Verification
+
+The pinned runtime is locked in `engines/camoucat/runtime-lock.json` (currently Camoucat prerelease **`v159.0-beta.52`** and `playwright-core@1.62.0`). All archives and binaries (`camoucat.exe`, `xul.dll`, original and Open Ego-branded `browser/omni.ja`) are verified by cryptographic hash during bootstrap and startup.
 
 `tools/package-native.cjs` enforces that every portable build contains:
 - `LICENSE` (Apache-2.0) & `NOTICE`
 - `THIRD-PARTY-NOTICES.md`
-- `licenses/MPL-2.0.txt` (Camoucat / Firefox + `engines/camoucat/branding.cjs` patch disclosure)
+- `licenses/MPL-2.0.txt` (full verbatim MPL-2.0 license text) & `licenses/MPL-2.0-NOTICE.md` (Camoucat / Firefox + `engines/camoucat/branding.cjs` patch disclosure)
 - `licenses/GPL-3.0-NOTICE.md` + `runtime/addons/UBO/LICENSE.txt` (bundled uBlock Origin GPL-3.0 disclosure)
 - `runtime/package/NOTICE` (Playwright Core Apache-2.0 NOTICE)
 - `Node-LICENSE.txt` (Node.js MIT)

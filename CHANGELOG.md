@@ -6,6 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Host-trusted site adapter runtime (`engines/camoucat/adapter-host.cjs`) with per-space approval, scope checks, upload root validation, persistent `taskProfile` slugs, and `resources` subresource/WebSocket allowlists.
+- Native Win32 multi-window layout engine (`split`, `grid`, `show_all`, `minimize_all`, `focus_pid`), GUI launcher (`Open Ego.exe`), embedded app icons, opt-in chromeless shell mode, and privacy-safe `captureSpacePreview()` API.
+- Non-topmost click-through Win32 **Agent Cursor HUD** with 140 ms cubic ease-out animation, iframe offsets, live `cursor_enabled` toggle, persisted `cursorHud` preference, and compact action pill.
+- Safe semantic selectors (`text=`, `loc=role:[name*=]`, `>> nth=`, `*Contains`), sanitized rich `keyboard.paste({ text, html })`, inline `{ popups, dialog }` action receipts, `waitForURL` prefix matching, `reload({ ignoreCache: true })`, and `--server-name=<name>` multi-instance isolation.
+- Read-only Chromium & Firefox/Zen bookmark import (`packages/storage/browser-import.cjs`) without reading cookies or passwords.
+- Ed25519 / SHA-256 verified release switcher & updater (`packages/storage/updater.cjs`).
+- Runtime cache auto-isolation (`open-ego-camoucat-<ver>` / `OPEN_EGO_RUNTIME_DIR`), single-origin `clearOriginData`, `deleteCookie` (including `HttpOnly`), allowlisted `setPermission`, expanding the MCP server to **72 tools**.
+- Stateful local orchestration CLI (`open-ego session --id=...` / `list` / `stop` / `reset`) over paired IPC and bilingual panel onboarding card (one-click MCP/CLI copy, bookmark summary, cursor HUD toggle).
+- Full verbatim Mozilla Public License Version 2.0 text in `licenses/MPL-2.0.txt`, with local modification notice moved to `licenses/MPL-2.0-NOTICE.md`, plus `npm run test:parity` and **92** unit/security/MCP tests.
+
+### Changed
+- Upgraded pinned Camoucat kernel lock to prerelease **`v159.0-beta.52`** (retaining `playwright-core@1.62.0`) and synced all third-party compliance notices.
+- Refreshed English (`README.md`) and Chinese (`README.zh-CN.md`) documentation with accurate counts, comparison table, architecture diagram, Quick Start, and explicit non-goals.
+- Updated `.github/workflows/release.yml` to publish canonical versioned `Open-Ego-win-x64-<version>.zip` + `.sha256` assets matching WinGet/Scoop manifest templates.
+- Generalized adapter/resource examples in `tools/host-browser.cjs` and `skills/open-ego/SKILL.md`.
+- Added explicit private reporting links to `CODE_OF_CONDUCT.md`.
+
+### Removed
+- Removed private-environment E2E test scripts (`tests/discord-adapter.e2e.cjs`, `tests/discord-all-42.e2e.cjs`) that depended on external local repositories not shipped in this open-source tree.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added

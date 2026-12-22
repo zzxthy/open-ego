@@ -7,13 +7,13 @@ When built or distributed as a standalone portable runtime package, Open Ego bun
 
 ## 1. Camoucat / Mozilla Firefox (Gecko)
 
-- **Upstream Project**: Camoucat (`daijro/camoucat`, tag `v159.0-beta.48`), derived from Mozilla Firefox / Gecko
+- **Upstream Project**: Camoucat (`daijro/camoucat`, prerelease tag `v159.0-beta.52`), derived from Mozilla Firefox / Gecko
 - **License**: Mozilla Public License, Version 2.0 (**MPL-2.0**)
-- **Upstream Source**: https://github.com/daijro/camoucat (release `v159.0-beta.48`) and https://hg.mozilla.org/mozilla-central
+- **Upstream Source**: https://github.com/daijro/camoucat (release `v159.0-beta.52`) and https://hg.mozilla.org/mozilla-central
 - **Local Modifications Notice (MPL-2.0 §3.1 / §3.2)**:
-  During build/packaging, `engines/camoucat/branding.cjs` patches three brand localization strings inside `browser/omni.ja` (`chrome/en-US/locale/branding/brand.properties`, `chrome/en-US/locale/branding/brand.ftl`, and `chrome/en-US/locale/branding/brand.dtd`), replacing the display string `Camoucat` with `Open Ego`.
+  During build/packaging, `engines/camoucat/branding.cjs` patches three brand localization strings inside `browser/omni.ja` (`chrome/en-US/locale/branding/brand.properties`, `localization/en-US/branding/brand.ftl`, and `chrome/en-US/locale/branding/brand.dtd`), replacing the display string `Camoucat` with `Open Ego`.
   The full source code of this modification script (`engines/camoucat/branding.cjs`) is included in this repository under the Open Ego source tree, and the unmodified upstream source is available at the Camoucat repository above.
-- **License Text**: Included in `licenses/MPL-2.0.txt` (and distributed alongside portable builds).
+- **License Text & Notice**: Full verbatim MPL-2.0 text is included in `licenses/MPL-2.0.txt`, with modification details in `licenses/MPL-2.0-NOTICE.md` (distributed alongside portable builds).
 
 ---
 

@@ -4,7 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { connect, defaultFolder, SDK_VERSION } = require('../../packages/sdk/index.cjs');
+const { connect, defaultFolder, validateServerName, SDK_VERSION } = require('../../packages/sdk/index.cjs');
+const { listImportableBrowsers, importBookmarks } = require('../../packages/storage/browser-import.cjs');
+const { releasesRoot, upgradeStatus, applyRelease, rollbackRelease } = require('../../packages/storage/updater.cjs');
 const { shortText, safeError, check, fault } = require('../../packages/policy/index.cjs');
 const { writeSecretJson, readSecretJson } = require('../../packages/storage/dpapi.cjs');
 const { version: PKG_VERSION } = require('../../package.json');
@@ -16,8 +18,13 @@ const usage = [
   '  open-ego run           Read JSON command from stdin (no arbitrary scripts)',
   '  open-ego status        List task spaces approved for this local client',
   '  open-ego cancel <id>   Stop a specific task space',
-  '  open-ego skill list | install <host> | remove <host>',
+  '  open-ego skill [show | list | install <host> | remove <host>]',
+  '  open-ego import list | --browser <name> [--profile <dir>] [--data-path <dir>] [--keep-query]',
+  '  open-ego upgrade status | list | apply <version> [--sig <file> --pubkey <file>] | rollback',
   '  open-ego mcp           Run the stdio MCP server for TaskSpace and Page tools',
+  '',
+  'Global Options:',
+  '  --server-name=<name>   Target a named local Open Ego instance',
   '',
   'Pairings must be initiated in the Open Ego Task Center ("Local Clients").',
   'Never paste pairing codes or tokens into chats, logs, or repositories.',
@@ -47,7 +54,18 @@ let roundTask;
 let isMcpMode = false;
 
 async function main() {
-  const [, , op, arg, host] = process.argv;
+  const rawArgs = process.argv.slice(2);
+  const args = [];
+  let serverName = '';
+  for (const token of rawArgs) {
+    if (token.startsWith('--server-name=')) {
+      check(!serverName, 'BAD_ARGUMENT');
+      serverName = validateServerName(token.slice('--server-name='.length));
+    } else {
+      args.push(token);
+    }
+  }
+  const [op, arg, host] = args;
   if (!op || ['help', '--help', '-h'].includes(op)) {
     console.log(usage);
     return;
@@ -66,15 +84,66 @@ async function main() {
     process.exitCode = res.status ?? 1;
     return;
   }
+  const folder = defaultFolder(process.env, process.platform, serverName);
+  const dataDir = path.dirname(folder);
   if (op === 'mcp') {
     isMcpMode = true;
-    return require('../../tools/host-browser.cjs').serve();
+    return require('../../tools/host-browser.cjs').serve(folder);
   }
   if (op === 'skill') {
-    return out(require('../../tools/skills.cjs').manage(arg, host));
+    const skills = require('../../tools/skills.cjs');
+    if (!arg || arg === 'show' || arg === 'guide') {
+      process.stdout.write(skills.guide());
+      return;
+    }
+    return out(skills.manage(arg, host));
+  }
+  if (op === 'import') {
+    if (!arg || arg === 'list') {
+      return out(listImportableBrowsers());
+    }
+    let browser = '';
+    let profile = 'Default';
+    let dataPath = '';
+    let stripQuery = true;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--browser' && args[i + 1]) browser = args[++i];
+      else if (args[i] === '--profile' && args[i + 1]) profile = args[++i];
+      else if (args[i] === '--data-path' && args[i + 1]) dataPath = args[++i];
+      else if (args[i] === '--keep-query') stripQuery = false;
+      else throw fault('BAD_ARGUMENT');
+    }
+    check(browser, 'BAD_ARGUMENT');
+    return out(importBookmarks({ browser, profile, dataPath: dataPath || undefined, outputDir: dataDir, stripQuery }));
+  }
+  if (op === 'upgrade') {
+    const root = releasesRoot(dataDir);
+    if (!arg || arg === 'status' || arg === 'list') {
+      return out(upgradeStatus(root));
+    }
+    if (arg === 'rollback') {
+      return out(rollbackRelease(root));
+    }
+    if (arg === 'apply') {
+      const version = host;
+      check(version, 'BAD_RELEASE_VERSION');
+      let signatureFile = '';
+      let publicKeyFile = '';
+      for (let i = 3; i < args.length; i++) {
+        if (args[i] === '--sig' && args[i + 1]) signatureFile = args[++i];
+        else if (args[i] === '--pubkey' && args[i + 1]) publicKeyFile = args[++i];
+        else throw fault('BAD_ARGUMENT');
+      }
+      return out(
+        applyRelease(root, version, {
+          signatureFile: signatureFile || undefined,
+          publicKeyFile: publicKeyFile || undefined,
+        })
+      );
+    }
+    throw fault('UNSUPPORTED_ACTION');
   }
 
-  const folder = defaultFolder();
   const file = path.join(folder, 'client.json');
   if (op === 'pair') {
     const { code, label } = await input();

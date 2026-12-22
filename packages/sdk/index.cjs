@@ -9,18 +9,26 @@ const { sign, isValidEndpoint } = require('../broker/pipe.cjs');
 const { id, check, fault, budget, sleep } = require('../policy/index.cjs');
 
 const SDK_VERSION = 1;
+const SERVER_NAME_RE = /^[a-zA-Z0-9._-]{1,64}$/;
 
-function defaultFolder(env = process.env, platform = process.platform) {
-  if (env.OPEN_EGO_HOME && env.OPEN_EGO_HOME.trim()) {
-    return path.join(path.resolve(env.OPEN_EGO_HOME.trim()), 'ipc');
+function validateServerName(name) {
+  check(typeof name === 'string' && SERVER_NAME_RE.test(name), 'BAD_SERVER_NAME');
+  return name;
+}
+
+function defaultFolder(env = process.env, platform = process.platform, serverName = '') {
+  const base =
+    env.OPEN_EGO_HOME && env.OPEN_EGO_HOME.trim()
+      ? path.resolve(env.OPEN_EGO_HOME.trim())
+      : platform === 'win32'
+        ? path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'OpenEgoCamoucat')
+        : platform === 'darwin'
+          ? path.join(os.homedir(), 'Library', 'Application Support', 'OpenEgoCamoucat')
+          : path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'OpenEgoCamoucat');
+  if (serverName) {
+    return path.join(base, 'instances', validateServerName(serverName), 'ipc');
   }
-  if (platform === 'win32') {
-    return path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'OpenEgoCamoucat', 'ipc');
-  }
-  if (platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', 'OpenEgoCamoucat', 'ipc');
-  }
-  return path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'OpenEgoCamoucat', 'ipc');
+  return path.join(base, 'ipc');
 }
 
 async function send(endpoint, row) {
@@ -292,11 +300,11 @@ class Page {
     const invoke = (op, args) => this.invoke(op, args);
     let point = { x: 1, y: 1 };
     this.mouse = {
-      click: (x, y) => invoke('mouse.click', { point: (point = { x, y }) }),
-      move: (x, y) => invoke('mouse.move', { point: (point = { x, y }) }),
+      click: (x, y, options = {}) => invoke('mouse.click', { ...options, point: (point = { x, y }) }),
+      move: (x, y, options = {}) => invoke('mouse.move', { ...options, point: (point = { x, y }) }),
       down: () => invoke('mouse.down', { point }),
       up: () => invoke('mouse.up', { point }),
-      wheel: (dx, dy) => invoke('mouse.wheel', { dx, dy, point }),
+      wheel: (dx, dy, options = {}) => invoke('mouse.wheel', { ...options, dx, dy, point }),
     };
     this.keyboard = {};
     for (const op of ['down', 'up', 'press']) this.keyboard[op] = (key) => invoke('keyboard.' + op, { key });
@@ -472,4 +480,15 @@ class FileChooser {
   }
 }
 
-module.exports = { Client, TaskSpace, Page, FileChooser, Download, connect, discover, defaultFolder, SDK_VERSION };
+module.exports = {
+  Client,
+  TaskSpace,
+  Page,
+  FileChooser,
+  Download,
+  connect,
+  discover,
+  defaultFolder,
+  validateServerName,
+  SDK_VERSION,
+};

@@ -13,7 +13,7 @@ flowchart LR
   end
 
   subgraph ControlPlane["Control Plane (Engine-Agnostic)"]
-    MCPServer["tools/host-browser.cjs<br/>(Async stdio MCP · 67 tools)"]
+    MCPServer["tools/host-browser.cjs<br/>(Async stdio MCP · 69 tools)"]
     Pipe["packages/broker/pipe.cjs<br/>(IPC + HMAC + Nonce + Rate Limit)"]
     Broker["packages/broker/index.cjs<br/>(TaskSpace State Machine · FIFO Queues)"]
     Policy["packages/policy/*<br/>(Origin · Capabilities · Proxy SSRF)"]

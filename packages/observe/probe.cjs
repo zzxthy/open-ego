@@ -245,10 +245,66 @@ function probe(q) {
   const semantic =
     'button,a[href],select,input:not([type=hidden]),textarea,[role],[contenteditable=true],summary,table,th,td,tr,h1,h2,h3,h4,h5,h6,p,li,iframe,img[alt],canvas,form,article,main,nav,dialog,[tabindex]';
 
+  const normalizeText = (value, n = 512) =>
+    String(value || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, n);
+
   const find = (target, optional = false, many = false) => {
     if (!target) return active() || document.body;
-    const t =
-      typeof target === 'string' ? (target.startsWith('@') ? { rid: target.slice(1) } : { css: target }) : target;
+    let t = target;
+    let parsedNth;
+    if (typeof t === 'string') {
+      if (t.startsWith('@')) {
+        t = { rid: t.slice(1) };
+      } else {
+        let expr = t.trim();
+        const nthMatch = /\s*>>\s*nth=(-?\d+)\s*$/.exec(expr);
+        if (nthMatch) {
+          parsedNth = Number(nthMatch[1]);
+          if (!Number.isInteger(parsedNth) || parsedNth < -1 || parsedNth > 15000) bad('INVALID_SELECTOR');
+          expr = expr.slice(0, nthMatch.index).trim();
+        }
+        if (expr.startsWith('css=')) {
+          t = { css: expr.slice(4).trim() };
+        } else if (expr.startsWith('text=')) {
+          const raw = expr.slice(5).trim();
+          const quote = raw[0];
+          const isQuoted = raw.length >= 2 && (quote === '"' || quote === "'") && raw[raw.length - 1] === quote;
+          t = isQuoted ? { text: raw.slice(1, -1) } : { textContains: raw };
+        } else if (expr.startsWith('loc=role:')) {
+          const rest = expr.slice('loc=role:'.length);
+          const bracket = rest.indexOf('[');
+          const roleName = (bracket === -1 ? rest : rest.slice(0, bracket)).toLowerCase();
+          if (!/^[a-z][a-z0-9-]*$/.test(roleName)) bad('INVALID_SELECTOR');
+          t = { role: roleName };
+          if (bracket !== -1) {
+            if (!rest.endsWith(']')) bad('INVALID_SELECTOR');
+            const cond = rest.slice(bracket + 1, -1);
+            const eq = cond.indexOf('=');
+            if (eq <= 0) bad('INVALID_SELECTOR');
+            const keyPart = cond.slice(0, eq).trim();
+            const rawVal = cond.slice(eq + 1).trim();
+            const qCh = rawVal[0];
+            if (
+              (keyPart !== 'name' && keyPart !== 'name*') ||
+              rawVal.length < 2 ||
+              (qCh !== '"' && qCh !== "'") ||
+              rawVal[rawVal.length - 1] !== qCh
+            ) {
+              bad('INVALID_SELECTOR');
+            }
+            const attrVal = rawVal.slice(1, -1);
+            if (keyPart === 'name*') t.nameContains = attrVal;
+            else t.name = attrVal;
+          }
+        } else {
+          t = { css: expr };
+        }
+        if (parsedNth !== undefined) t.nth = parsedNth;
+      }
+    }
     let options;
     if (t.rid) {
       const original = saved.map.get(t.rid);
@@ -258,27 +314,53 @@ function probe(q) {
     if (t.css) {
       validateSelector(t.css);
       options = all(t.css);
-    } else if (t.role || t.text || t.name || t.label) {
+    } else if (
+      t.role ||
+      t.text !== undefined ||
+      t.textContains !== undefined ||
+      t.name !== undefined ||
+      t.nameContains !== undefined ||
+      t.label !== undefined ||
+      t.labelContains !== undefined
+    ) {
       options = all(semantic).filter((el) => !t.role || role(el) === t.role);
       if (t.name !== undefined) options = options.filter((el) => label(el) === t.name);
+      if (t.nameContains !== undefined) {
+        const needle = normalizeText(t.nameContains).toLowerCase();
+        if (!needle) bad('INVALID_SELECTOR');
+        options = options.filter((el) => label(el).toLowerCase().includes(needle));
+      }
       if (t.label !== undefined) options = options.filter((el) => label(el) === t.label);
+      if (t.labelContains !== undefined) {
+        const needle = normalizeText(t.labelContains).toLowerCase();
+        if (!needle) bad('INVALID_SELECTOR');
+        options = options.filter((el) => label(el).toLowerCase().includes(needle));
+      }
       if (t.text !== undefined) options = options.filter((el) => clean(el.innerText, 512) === t.text);
+      if (t.textContains !== undefined) {
+        const needle = normalizeText(t.textContains).toLowerCase();
+        if (!needle) bad('INVALID_SELECTOR');
+        options = options.filter((el) => clean(el.innerText, 512).toLowerCase().includes(needle));
+      }
     } else {
       bad('INVALID_SELECTOR');
     }
     options = options.filter(visible);
     if (many) {
       if (t.nth === undefined) return options;
-      if (!Number.isInteger(t.nth) || t.nth < 0 || t.nth > 15000) bad('INVALID_SELECTOR');
-      return options[t.nth] ? [options[t.nth]] : [];
+      if (!Number.isInteger(t.nth) || t.nth < -1 || t.nth > 15000) bad('INVALID_SELECTOR');
+      const idx = t.nth === -1 ? options.length - 1 : t.nth;
+      return idx >= 0 && options[idx] ? [options[idx]] : [];
     }
     if (!options.length) {
       if (optional) return null;
       bad('NO_MATCH');
     }
     if (t.nth !== undefined) {
-      if (!Number.isInteger(t.nth) || t.nth < 0 || t.nth >= options.length) bad('NO_MATCH');
-      return options[t.nth];
+      if (!Number.isInteger(t.nth) || t.nth < -1) bad('INVALID_SELECTOR');
+      const idx = t.nth === -1 ? options.length - 1 : t.nth;
+      if (idx < 0 || idx >= options.length) bad('NO_MATCH');
+      return options[idx];
     }
     if (options.length !== 1) bad('AMBIGUOUS');
     return options[0];
@@ -507,8 +589,10 @@ function probe(q) {
       return { hovered: true };
     }
     if (action === 'fill' || action === 'insert') {
-      const text = q.value;
-      if (typeof text !== 'string' || text.length > 32768) bad('BAD_ARGUMENT');
+      const isRich = action === 'insert' && q.value && typeof q.value === 'object' && !Array.isArray(q.value);
+      const text = isRich ? q.value.text : q.value;
+      const html = isRich && typeof q.value.html === 'string' ? q.value.html : '';
+      if (typeof text !== 'string' || text.length > 32768 || html.length > 65536) bad('BAD_ARGUMENT');
       if (
         e.readOnly ||
         (!e.isContentEditable &&
@@ -520,8 +604,85 @@ function probe(q) {
         bad('UNSAFE_TARGET');
       }
       e.focus({ preventScroll: true });
-      if (e.isContentEditable) e.textContent = (action === 'insert' ? e.textContent : '') + text;
-      else {
+      let usedHtml = false;
+      if (e.isContentEditable && html && typeof DOMParser === 'function') {
+        const ALLOWED_TAGS = new Set([
+          'P',
+          'BR',
+          'B',
+          'STRONG',
+          'I',
+          'EM',
+          'U',
+          'S',
+          'CODE',
+          'PRE',
+          'BLOCKQUOTE',
+          'UL',
+          'OL',
+          'LI',
+          'H1',
+          'H2',
+          'H3',
+          'H4',
+          'H5',
+          'H6',
+          'A',
+          'SPAN',
+          'DIV',
+          'TABLE',
+          'THEAD',
+          'TBODY',
+          'TR',
+          'TH',
+          'TD',
+        ]);
+        const parsedDoc = new DOMParser().parseFromString(html, 'text/html');
+        const sanitizeNode = (node) => {
+          if (node.nodeType === 3) return document.createTextNode(node.nodeValue || '');
+          if (node.nodeType !== 1) return null;
+          const tag = node.tagName.toUpperCase();
+          if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH'].includes(tag)) return null;
+          if (!ALLOWED_TAGS.has(tag)) {
+            const frag = document.createDocumentFragment();
+            for (const child of node.childNodes) {
+              const cleanChild = sanitizeNode(child);
+              if (cleanChild) frag.appendChild(cleanChild);
+            }
+            return frag;
+          }
+          const out = document.createElement(tag);
+          if (tag === 'A') {
+            const rawHref = node.getAttribute('href') || '';
+            try {
+              const u = new URL(rawHref);
+              if (['http:', 'https:'].includes(u.protocol)) out.setAttribute('href', u.href);
+            } catch {}
+          }
+          for (const child of node.childNodes) {
+            const cleanChild = sanitizeNode(child);
+            if (cleanChild) out.appendChild(cleanChild);
+          }
+          return out;
+        };
+        const frag = document.createDocumentFragment();
+        for (const child of parsedDoc.body.childNodes) {
+          const cleanChild = sanitizeNode(child);
+          if (cleanChild) frag.appendChild(cleanChild);
+        }
+        const sel = typeof getSelection === 'function' ? getSelection() : null;
+        if (sel && sel.rangeCount > 0 && e.contains(sel.anchorNode)) {
+          const range = sel.getRangeAt(0);
+          range.deleteContents();
+          range.insertNode(frag);
+          range.collapse(false);
+        } else {
+          e.appendChild(frag);
+        }
+        usedHtml = true;
+      } else if (e.isContentEditable) {
+        e.textContent = (action === 'insert' ? e.textContent : '') + text;
+      } else {
         const newVal =
           action === 'fill'
             ? text
@@ -537,22 +698,31 @@ function probe(q) {
       e.dispatchEvent(
         new InputEvent('input', {
           bubbles: true,
-          inputType: action === 'fill' ? 'insertReplacementText' : 'insertText',
+          inputType: action === 'fill' ? 'insertReplacementText' : usedHtml ? 'insertFromPaste' : 'insertText',
           data: text,
         })
       );
       e.dispatchEvent(new Event('change', { bubbles: true }));
-      return { length: text.length };
+      return usedHtml ? { length: text.length, html: true } : { length: text.length };
     }
     if (action === 'selectOption') {
       if (e.tagName !== 'SELECT') bad('NOT_SELECTABLE');
-      const list = Array.isArray(q.value) ? q.value : [q.value];
+      const rawOptions = Array.from(e.options);
+      const list = q.value === null ? [] : Array.isArray(q.value) ? q.value : [q.value];
       if (!e.multiple && list.length !== 1) bad('NOT_SELECTABLE');
-      const found = list.map((v) =>
-        [...e.options].find((x) => !x.disabled && (typeof v === 'string' ? x.value === v : x.label === v?.label))
-      );
+      const found = list.map((v) => {
+        if (typeof v === 'string') return rawOptions.find((x) => !x.disabled && (x.value === v || x.label === v));
+        if (v && typeof v === 'object' && Number.isInteger(v.index)) {
+          const candidate = rawOptions[v.index];
+          return candidate && !candidate.disabled ? candidate : null;
+        }
+        if (v && typeof v === 'object' && typeof v.label === 'string') {
+          return rawOptions.find((x) => !x.disabled && x.label === v.label);
+        }
+        return null;
+      });
       if (found.some((x) => !x)) bad('NOT_SELECTABLE');
-      for (const option of e.options) option.selected = found.includes(option);
+      for (const option of rawOptions) option.selected = found.includes(option);
       for (const name of ['input', 'change']) e.dispatchEvent(new Event(name, { bubbles: true }));
       return { selected: found.length };
     }

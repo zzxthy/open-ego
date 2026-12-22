@@ -1,10 +1,21 @@
 export type Capability = 'read' | 'interact' | 'navigate' | 'capture' | 'files';
 export type Target =
   | string
-  | { role: string; name?: string; nth?: number }
-  | { text: string; nth?: number }
-  | { css: string; nth?: number }
-  | { ref: string };
+  | {
+      role?: string;
+      name?: string;
+      nameContains?: string;
+      label?: string;
+      labelContains?: string;
+      text?: string;
+      textContains?: string;
+      css?: string;
+      nth?: number;
+      ref?: string;
+    };
+export type ActionOptions = FrameOptions & { label?: string };
+export type RichPastePayload = { text: string; html?: string };
+export type SelectOptionValue = string | { label: string } | { index: number };
 export type FrameOptions = { frame?: number; timeout?: number; after?: number };
 export type LoadState = 'domcontentloaded' | 'load' | 'networkidle';
 export type WaitCondition = 'visible' | 'hidden' | 'enabled' | 'text';
@@ -131,7 +142,8 @@ export declare function connect(options: {
   label?: string;
   credentials?: Credentials;
 }): Promise<Client>;
-export declare function defaultFolder(env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform): string;
+export declare function defaultFolder(env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, serverName?: string): string;
+export declare function validateServerName(name: string): string;
 export declare function discover(folder?: string): string;
 export declare const SDK_VERSION: 1;
 
@@ -181,7 +193,7 @@ export declare class Page {
   advice?: string;
   invoke<T = unknown>(op: string, args?: Record<string, unknown>, requestId?: string): Promise<T>;
   goto(url: string, options?: FrameOptions): Promise<{ url: string; title: string; document: number }>;
-  reload(): Promise<unknown>;
+  reload(options?: { ignoreCache?: boolean }): Promise<unknown>;
   back(): Promise<unknown>;
   forward(): Promise<unknown>;
   snapshot(options?: {
@@ -192,7 +204,7 @@ export declare class Page {
   }): Promise<Snapshot>;
   screenshot(options?: { target?: Target; fullPage?: boolean }): Promise<FileReceipt>;
   url(): Promise<string>;
-  waitForURL(url: string, options?: FrameOptions): Promise<string>;
+  waitForURL(url: string, options?: FrameOptions & { match?: 'exact' | 'prefix' }): Promise<string>;
   waitForEvent(type: 'filechooser', options?: FrameOptions): Promise<FileChooser>;
   waitForEvent(type: 'download', options?: FrameOptions): Promise<Download>;
   waitForEvent(type: 'popup', options?: FrameOptions): Promise<Page>;
@@ -219,14 +231,18 @@ export declare class Page {
   ): Promise<boolean>;
   waitForLoadState(state?: LoadState | (FrameOptions & { state?: LoadState }), limits?: FrameOptions): Promise<boolean>;
   events(options?: { after?: number }): Promise<Array<{ type: string; seq: number; time: number }>>;
-  click(target: Target, options?: FrameOptions): Promise<unknown>;
-  dblclick(target: Target, options?: FrameOptions): Promise<unknown>;
-  hover(target: Target, options?: FrameOptions): Promise<unknown>;
-  dragAndDrop(target: Target, to: Target, options?: FrameOptions): Promise<unknown>;
-  fill(target: Target, value: string, options?: FrameOptions): Promise<unknown>;
-  selectOption(target: Target, value: string | string[] | { label: string }, options?: FrameOptions): Promise<unknown>;
-  focus(target: Target, options?: FrameOptions): Promise<unknown>;
-  press(target: Target, key: string, options?: FrameOptions): Promise<unknown>;
+  click(target: Target, options?: ActionOptions): Promise<unknown>;
+  dblclick(target: Target, options?: ActionOptions): Promise<unknown>;
+  hover(target: Target, options?: ActionOptions): Promise<unknown>;
+  dragAndDrop(target: Target, to: Target, options?: ActionOptions): Promise<unknown>;
+  fill(target: Target, value: string, options?: ActionOptions): Promise<unknown>;
+  selectOption(
+    target: Target,
+    value: SelectOptionValue | SelectOptionValue[] | null,
+    options?: ActionOptions
+  ): Promise<unknown>;
+  focus(target: Target, options?: ActionOptions): Promise<unknown>;
+  press(target: Target, key: string, options?: ActionOptions): Promise<unknown>;
   /** In the native engine, opens the OS file picker without accepting local paths or pre-issued tokens. */
   setInputFiles(target: Target, options?: FrameOptions): Promise<{ count: number }>;
   waitForFileChooser(options?: FrameOptions): Promise<FileChooser>;
@@ -239,13 +255,14 @@ export declare class Page {
   ): Promise<unknown>;
   close(): Promise<boolean>;
   mouse: {
-    click(x: number, y: number): Promise<unknown>;
-    move(x: number, y: number): Promise<unknown>;
+    click(x: number, y: number, options?: { label?: string }): Promise<unknown>;
+    move(x: number, y: number, options?: { label?: string }): Promise<unknown>;
     down(): Promise<unknown>;
     up(): Promise<unknown>;
     wheel(
       dx: number,
-      dy: number
+      dy: number,
+      options?: { label?: string }
     ): Promise<{
       x: number;
       y: number;
@@ -260,7 +277,7 @@ export declare class Page {
     press(key: string): Promise<unknown>;
     type(value: string): Promise<unknown>;
     insertText(value: string): Promise<unknown>;
-    paste(value: string): Promise<unknown>;
+    paste(value: string | RichPastePayload): Promise<unknown>;
   };
 }
 

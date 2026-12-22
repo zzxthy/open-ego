@@ -52,4 +52,12 @@ function manage(action, host, home = os.homedir()) {
   } else check(false, 'UNSUPPORTED_ACTION');
   return { ok: true, action, host, restartRequired: true };
 }
-module.exports = { manage };
+function guide(rootDir = path.resolve(__dirname, '..')) {
+  const pkg = require('../package.json');
+  const body = fs
+    .readFileSync(path.join(__dirname, '../skills/open-ego/SKILL.md'), 'utf8')
+    .replaceAll('$ROOT', path.resolve(rootDir));
+  return `${body.trimEnd()}\n\n[open-ego:skill] end of guide v${pkg.version}\n`;
+}
+
+module.exports = { manage, guide };

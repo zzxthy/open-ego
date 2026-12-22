@@ -174,10 +174,27 @@ class Camoucat {
           // so cross-origin 301/302/303/307/308 Location headers are blocked before any request is sent.
           // When a per-space HTTP/SOCKS5 proxy is configured, delegate to Firefox's native proxy stack
           // via route.continue() (Playwright APIRequestContext cannot perform SOCKS5 remote DNS or plain HTTP forward proxy).
+          let bypassHeaders;
+          if (isMainFrameNav) {
+            try {
+              const source = req.frame().page();
+              const tab = [...this.views.values()].find((v) => v.entry === entry && v.page === source);
+              if (tab?.bypassCacheNext) {
+                tab.bypassCacheNext = false;
+                bypassHeaders = {
+                  ...req.headers(),
+                  'cache-control': 'no-cache, no-store, must-revalidate',
+                  pragma: 'no-cache',
+                };
+              }
+            } catch {}
+          }
           if (!proxy) {
             let response;
             try {
-              response = await route.fetch({ maxRedirects: 0 });
+              response = await route.fetch(
+                bypassHeaders ? { maxRedirects: 0, headers: bypassHeaders } : { maxRedirects: 0 }
+              );
             } catch (fetchErr) {
               this.logger?.warn('route.fetch_failed', { spaceId: s.id, url: cleanUrl(req.url()), err: fetchErr });
               await route.abort().catch(() => {});
@@ -201,7 +218,7 @@ class Camoucat {
             }
             await route.fulfill({ response });
           } else {
-            await route.continue();
+            await route.continue(bypassHeaders ? { headers: bypassHeaders } : undefined);
           }
         } catch (e) {
           this.logger?.info('route.blocked', {
@@ -313,6 +330,8 @@ class Camoucat {
       if (p.url && (!s.origins.includes(origin(p.url)) || (this.site && !this.site.origins.includes(origin(p.url))))) {
         p.error = 'ORIGIN_DENIED';
         p.events.emit('error', { code: p.error });
+        // In proxy mode where route.continue() bypasses redirect pre-checks, stop loading immediately.
+        v.page.evaluate(() => window.stop()).catch(() => {});
       }
     });
 
@@ -526,8 +545,14 @@ class Camoucat {
       }
     }
     if (['back', 'forward', 'reload'].includes(op)) {
+      if (op === 'reload' && a.ignoreCache) v.bypassCacheNext = true;
       const method = { back: 'goBack', forward: 'goForward', reload: 'reload' }[op];
-      const res = await v.page[method]({ timeout: 15000 });
+      let res;
+      try {
+        res = await v.page[method]({ timeout: 15000 });
+      } finally {
+        if (op === 'reload') v.bypassCacheNext = false;
+      }
       check(res || op === 'reload', 'NO_HISTORY');
       await this.loaded(v);
       return cleanUrl(p.url);
@@ -642,8 +667,19 @@ class Camoucat {
 
     // Native Playwright keyboard dispatch on main frame so modern rich editors (Slate/ProseMirror/Monaco)
     // receive genuine trusted browser keyboard events while preserving Open Ego's safe-key & target checks.
-    if (['keyboard.insertText', 'keyboard.type', 'keyboard.paste'].includes(op) && (!a.frame || a.frame === 0)) {
-      const text = a.value;
+    const richHtmlPaste =
+      op === 'keyboard.paste' &&
+      a.value &&
+      typeof a.value === 'object' &&
+      !Array.isArray(a.value) &&
+      typeof a.value.html === 'string' &&
+      a.value.html.length > 0;
+    if (
+      ['keyboard.insertText', 'keyboard.type', 'keyboard.paste'].includes(op) &&
+      !richHtmlPaste &&
+      (!a.frame || a.frame === 0)
+    ) {
+      const text = a.value && typeof a.value === 'object' && !Array.isArray(a.value) ? a.value.text : a.value;
       check(typeof text === 'string' && text.length <= 32768, 'BAD_ARGUMENT');
       const editable = await v.page.evaluate(() => {
         let e = document.activeElement;
@@ -679,7 +715,64 @@ class Camoucat {
       /^(click|dblclick|hover|dragAndDrop|fill|focus|press|selectOption|keyboard\..+|mouse\..+)$/.test(op),
       'UNSUPPORTED_OPERATION'
     );
-    const result = await dom.act(v, s, p, op, a, guard);
+    if (v.entry?.shield && /^(click|dblclick|hover|dragAndDrop|fill|mouse\.click|mouse\.move|mouse\.wheel)$/.test(op)) {
+      const pt = a.point;
+      const defaultLabels = {
+        click: 'Click element',
+        dblclick: 'Double click',
+        hover: 'Hover element',
+        dragAndDrop: 'Drag & drop',
+        fill: 'Fill text',
+        'mouse.click': 'Click',
+        'mouse.move': 'Move pointer',
+        'mouse.wheel': 'Scroll page',
+      };
+      const actionLabel = a.label || defaultLabels[op] || op;
+      const show = (x, y) => {
+        if (!a.frame || a.frame === 0) {
+          v.page
+            .evaluate(() => ({
+              ox: Math.max(0, Math.round((window.mozInnerScreenX ?? window.screenX) - window.screenX)),
+              oy: Math.max(0, Math.round((window.mozInnerScreenY ?? window.screenY) - window.screenY)),
+            }))
+            .then((offset) => v.entry.shield.showCursor(x, y, actionLabel, offset.ox, offset.oy))
+            .catch(() => v.entry.shield.showCursor(x, y, actionLabel, 0, 78));
+        } else {
+          v.entry.shield.showCursor(x, y, actionLabel, 0, 78);
+        }
+      };
+      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        show(pt.x, pt.y);
+      } else {
+        const cached = privateState(p).observed?.bounds;
+        if (cached && Number.isFinite(cached.x) && Number.isFinite(cached.y)) {
+          show(cached.x + cached.width / 2, cached.y + cached.height / 2);
+        }
+      }
+    }
+    let onDialogOpened;
+    const dialogRace = new Promise((resolve) => {
+      onDialogOpened = (d) => {
+        setImmediate(() => {
+          resolve({
+            __dialogInterrupted: true,
+            dialog: p.dialog || { type: d.type(), message: redact(d.message(), 160), origin: origin(p.url) },
+          });
+        });
+      };
+      v.page.once('dialog', onDialogOpened);
+    });
+    const actPromise = dom.act(v, s, p, op, a, guard);
+    let result;
+    try {
+      result = await Promise.race([actPromise, dialogRace]);
+    } finally {
+      v.page.off('dialog', onDialogOpened);
+    }
+    if (result?.__dialogInterrupted) {
+      actPromise.catch(() => {});
+      return { dialog: result.dialog };
+    }
     if (result?.nativeLink) {
       check(s.scopes.includes('navigate'), 'CAPABILITY_DENIED');
       const { href, rid, form, enter } = result.nativeLink;
@@ -727,6 +820,7 @@ class Camoucat {
     forget(p);
     const v = this.views.get(p.id);
     if (!v) return;
+    v.entry?.shield?.hideCursor();
     dom.release(v.page);
     if (TERMINAL_STATES.has(s.state)) {
       if (s.state !== 'finished') this.disposeProfile(s).catch(() => {});

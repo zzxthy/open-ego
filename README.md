@@ -10,14 +10,14 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2A5BC8.svg" alt="License: Apache-2.0" /></a>
   <a href="./package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.13-339933.svg" alt="Node.js >= 22.13" /></a>
   <a href="./docs/security-model.md"><img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg" alt="Platform: Windows x64" /></a>
-  <a href="./docs/mcp-and-sdk.md"><img src="https://img.shields.io/badge/MCP%20Tools-67-122B30.svg" alt="MCP Tools: 67" /></a>
+  <a href="./docs/mcp-and-sdk.md"><img src="https://img.shields.io/badge/MCP%20Tools-69-122B30.svg" alt="MCP Tools: 69" /></a>
 </p>
 
 # Open Ego
 
 **Open Ego** is an open-source, Windows-first collaborative web workspace for **humans and consented local AI agents**.
 
-It pairs native multi-window browsing (powered by [Camoucat](https://github.com/daijro/camoucat), a Firefox/Gecko derivative) with isolated agent task spaces, a Win32 visual shield and handoff bar, per-space network proxies, DPAPI-protected local pairing, and a 67-tool local **Model Context Protocol (MCP)** stdio server.
+It pairs native multi-window browsing (powered by [Camoucat](https://github.com/daijro/camoucat), a Firefox/Gecko derivative) with isolated agent task spaces, a Win32 visual shield and handoff bar (with live Agent cursor HUD), per-space network proxies, DPAPI-protected local pairing, and a 69-tool local **Model Context Protocol (MCP)** stdio server.
 
 ---
 
@@ -76,7 +76,7 @@ Credentials are encrypted at rest with **Windows DPAPI** (`CurrentUser` scope) u
 }
 ```
 
-The MCP server supports concurrent requests (no head-of-line blocking), `notifications/cancelled` abort propagation, full MCP Tool Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and 67 structured tools. See [docs/mcp-and-sdk.md](./docs/mcp-and-sdk.md) for the complete reference.
+The MCP server supports concurrent requests (no head-of-line blocking), `notifications/cancelled` abort propagation, full MCP Tool Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), inline `{popups, dialog}` action receipts, and 69 structured tools. See [docs/mcp-and-sdk.md](./docs/mcp-and-sdk.md) for the complete reference.
 
 ---
 

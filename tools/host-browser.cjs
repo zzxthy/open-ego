@@ -16,7 +16,24 @@ const flag = { type: 'boolean' };
 const strings = { type: 'array', items: str };
 const target = {
   anyOf: [str, { type: 'object' }],
-  description: 'Snapshot ref (@...), CSS selector, or {role, name, text, nth}.',
+  description:
+    'Snapshot ref (@...), CSS selector, text=... / text="...", loc=role:<role>[name*="..."], trailing >> nth=N (incl. -1), or semantic object ({role, name, nameContains, text, textContains, css, nth}).',
+};
+const actionLabel = {
+  type: 'string',
+  maxLength: 48,
+  description: 'Optional 3-6 word label shown on the live Agent cursor HUD.',
+};
+const richPasteValue = {
+  anyOf: [
+    str,
+    {
+      type: 'object',
+      properties: { text: str, html: str },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  ],
 };
 const frameOpt = { type: 'integer', minimum: 0, maximum: 64 };
 const { spaceId, page, timeout, url, key, value, point } = {
@@ -182,9 +199,10 @@ for (const op of ['page', 'userPage', 'adopt', 'release']) {
 }
 task('finish', 'Finish and close agent tabs except the labels in keep.', { keep: strings });
 
-for (const op of ['info', 'title', 'url', 'close', 'reload', 'back', 'forward', 'acceptDialog', 'dismissDialog']) {
+for (const op of ['info', 'title', 'url', 'close', 'back', 'forward', 'acceptDialog', 'dismissDialog']) {
   tab(op, 'Page.' + op + '()');
 }
+tab('reload', 'Page.reload(). Set ignoreCache=true to bypass browser HTTP cache.', { ignoreCache: flag });
 tab('events', 'Read recent page events.', { after: { type: 'integer', minimum: 0 } });
 tab('goto', 'Navigate to an approved URL.', { url, timeout }, ['url']);
 tab('snapshot', 'Semantic snapshot with refs. Refresh after navigation or handback.', {
@@ -211,26 +229,55 @@ tab('fileChooser.setFiles', 'Ask the user to select a file for this chooser.', {
 for (const op of ['path', 'failure', 'saveAs', 'cancel', 'delete']) {
   tab('download.' + op, 'Download.' + op + ' using a task-local download ID.', { id: str }, ['id']);
 }
-for (const op of ['click', 'dblclick', 'hover', 'focus']) {
-  tab(op, 'Page.' + op + '(target)', { target, frame: frameOpt }, ['target']);
+for (const op of ['click', 'dblclick', 'hover']) {
+  tab(
+    op,
+    'Page.' + op + '(target). Returns inline {popups, dialog} when triggered.',
+    {
+      target,
+      frame: frameOpt,
+      label: actionLabel,
+    },
+    ['target']
+  );
 }
-tab('dragAndDrop', 'Drag between targets in a frame.', { target, to: target, frame: frameOpt }, ['target', 'to']);
-tab('fill', 'Replace editable text.', { target, value, frame: frameOpt }, ['target', 'value']);
+tab('focus', 'Page.focus(target)', { target, frame: frameOpt }, ['target']);
+tab('dragAndDrop', 'Drag between targets in a frame.', { target, to: target, frame: frameOpt, label: actionLabel }, [
+  'target',
+  'to',
+]);
+tab('fill', 'Replace editable text.', { target, value, frame: frameOpt, label: actionLabel }, ['target', 'value']);
 tab('press', 'Press a key on a target.', { target, key, frame: frameOpt }, ['target', 'key']);
 tab(
   'selectOption',
-  'Select a value or {label}.',
-  { target, value: { anyOf: [str, { type: 'object' }, { type: 'array' }] }, frame: frameOpt },
+  'Select by value, visible {label}, zero-based {index}, array (multi-select), or null to clear multi-select.',
+  { target, value: { anyOf: [str, { type: 'object' }, { type: 'array' }, { type: 'null' }] }, frame: frameOpt },
   ['target', 'value']
 );
 for (const op of ['click', 'move', 'down', 'up', 'wheel']) {
-  tab('mouse.' + op, 'Page.mouse.' + op + ' at viewport coordinates.', { point, dx: num, dy: num }, ['point']);
+  tab(
+    'mouse.' + op,
+    'Page.mouse.' + op + ' at viewport coordinates.',
+    { point, dx: num, dy: num, label: actionLabel },
+    ['point']
+  );
 }
 for (const op of ['press', 'down', 'up']) tab('keyboard.' + op, 'Page.keyboard.' + op, { key }, ['key']);
-for (const op of ['insertText', 'type', 'paste']) {
+for (const op of ['insertText', 'type']) {
   tab('keyboard.' + op, 'Insert literal text without reading the system clipboard.', { value }, ['value']);
 }
-tab('waitForURL', 'Wait for a specific approved URL.', { url, timeout }, ['url']);
+tab(
+  'keyboard.paste',
+  'Paste literal text or sanitized {text, html} into editable targets without reading the system clipboard.',
+  { value: richPasteValue },
+  ['value']
+);
+tab(
+  'waitForURL',
+  'Wait for an approved URL (exact match by default, or match="prefix").',
+  { url, match: { enum: ['exact', 'prefix'] }, timeout },
+  ['url']
+);
 tab('waitForEvent', 'Wait for a page event.', { type: str, after: { type: 'integer', minimum: 0 }, timeout }, ['type']);
 tab('waitForLoadState', 'Wait for document readiness.', {
   state: { enum: ['domcontentloaded', 'load', 'networkidle'] },
@@ -252,19 +299,28 @@ for (const op of ['waitForSelector', 'waitForFunction']) {
     ['target']
   );
 }
-for (const op of ['evaluate', 'fetch']) {
-  tab(
-    op,
-    'Named local DOM extraction only. No scripts or network requests.',
-    {
-      extractor: { enum: ['text', 'links', 'tables', 'ready', 'count', 'selection'] },
-      target,
-      frame: frameOpt,
-      css: str,
-    },
-    ['extractor']
-  );
-}
+tab(
+  'evaluate',
+  'Named local read-only DOM extraction only (no arbitrary JS scripts).',
+  {
+    extractor: { enum: ['text', 'links', 'tables', 'ready', 'count', 'selection'] },
+    target,
+    frame: frameOpt,
+    css: str,
+  },
+  ['extractor']
+);
+tab(
+  'fetch',
+  'Legacy alias for open_ego_evaluate: local read-only DOM extraction ONLY (does NOT send HTTP/network requests).',
+  {
+    extractor: { enum: ['text', 'links', 'tables', 'ready', 'count', 'selection'] },
+    target,
+    frame: frameOpt,
+    css: str,
+  },
+  ['extractor']
+);
 tab('adapter.capabilities', 'Inspect host-configured trusted site adapters approved for this TaskSpace.', {
   site: str,
 });
@@ -326,7 +382,9 @@ function valid(schema, v) {
   if (schema.type === 'number') {
     return typeof v === 'number' && Number.isFinite(v);
   }
-  if (schema.type === 'string') return typeof v === 'string';
+  if (schema.type === 'null') return v === null;
+  if (schema.type === 'string')
+    return typeof v === 'string' && v.length <= (schema.maxLength ?? Number.POSITIVE_INFINITY);
   if (schema.type === 'boolean') return typeof v === 'boolean';
   return false;
 }

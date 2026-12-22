@@ -11,6 +11,7 @@ const { createHost } = require('../engines/camoucat/host.cjs');
 const { resident } = require('../engines/camoucat/resident.cjs');
 const { Logger } = require('../packages/storage/logger.cjs');
 const { digest, check, sleep } = require('../packages/policy/index.cjs');
+const { validateServerName } = require('../packages/sdk/index.cjs');
 
 function lockEndpoint(folder, platform = process.platform) {
   const hash = digest(folder).slice(0, 24);
@@ -39,12 +40,23 @@ async function activate(endpoint) {
 }
 
 async function launch(args = process.argv.slice(2), ready = () => {}) {
-  const demo = args.includes('--demo');
-  const guest = args.includes('--guest');
-  const hidden = args.includes('--tray');
-  check(args.length <= 1 && args.every((x) => ['--demo', '--guest', '--tray'].includes(x)), 'INVALID_MODE');
+  const flags = [];
+  let serverName = '';
+  for (const arg of args) {
+    if (arg.startsWith('--server-name=')) {
+      check(!serverName, 'INVALID_MODE');
+      serverName = validateServerName(arg.slice('--server-name='.length));
+    } else {
+      flags.push(arg);
+    }
+  }
+  const demo = flags.includes('--demo');
+  const guest = flags.includes('--guest');
+  const hidden = flags.includes('--tray');
+  check(flags.length <= 1 && flags.every((x) => ['--demo', '--guest', '--tray'].includes(x)), 'INVALID_MODE');
   runtime.ready();
-  const folder = appDataDir(demo ? 'demo' : guest ? 'guest' : '');
+  const modeSuffix = demo ? 'demo' : guest ? 'guest' : '';
+  const folder = serverName ? path.join(appDataDir(modeSuffix), 'instances', serverName) : appDataDir(modeSuffix);
   fs.mkdirSync(folder, { recursive: true });
   const logger = new Logger(demo || guest ? ':memory:' : folder, { component: 'launcher' });
   const endpoint = lockEndpoint(folder);

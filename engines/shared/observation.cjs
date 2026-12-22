@@ -115,7 +115,14 @@ function createObserver({ ask, frames, frameKey, nativeLinks = false }) {
         : null;
     meta.plan = undefined;
     meta.submission = plan;
-    privateState(p).observed = { frame: frameKey(frame), doc: p.doc, rawHash, expected: meta.rid, epoch: s.epoch };
+    privateState(p).observed = {
+      frame: frameKey(frame),
+      doc: p.doc,
+      rawHash,
+      expected: meta.rid,
+      epoch: s.epoch,
+      bounds: meta.bounds || null,
+    };
     return { ...summary, ...meta, identity };
   }
   async function snapshot(wc, s, p, args, guard) {

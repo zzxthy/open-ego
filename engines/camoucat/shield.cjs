@@ -86,6 +86,30 @@ class Shield {
     return next;
   }
 
+  showCursor(x, y, label = '', offsetX = 0, offsetY = 0) {
+    if (this.dead || this.closing || !this.proc?.stdin?.writable) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const ix = Math.max(0, Math.min(32000, Math.round(x)));
+    const iy = Math.max(0, Math.min(32000, Math.round(y)));
+    const ox = Math.max(0, Math.min(2000, Math.round(Number(offsetX) || 0)));
+    const oy = Math.max(0, Math.min(2000, Math.round(Number(offsetY) || 0)));
+    const safeLabel = String(label || '')
+      .replace(/[\r\n\t\u0000-\u001f]+/g, ' ')
+      .trim()
+      .slice(0, 48);
+    const encoded = safeLabel ? Buffer.from(safeLabel, 'utf8').toString('base64') : '-';
+    try {
+      this.proc.stdin.write(`cursor ${ix} ${iy} ${ox} ${oy} ${encoded}\n`);
+    } catch {}
+  }
+
+  hideCursor() {
+    if (this.dead || this.closing || !this.proc?.stdin?.writable) return;
+    try {
+      this.proc.stdin.write('cursor_hide\n');
+    } catch {}
+  }
+
   close() {
     if (this.closing) return;
     this.closing = true;

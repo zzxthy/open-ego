@@ -10,14 +10,14 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2A5BC8.svg" alt="License: Apache-2.0" /></a>
   <a href="./package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.13-339933.svg" alt="Node.js >= 22.13" /></a>
   <a href="./docs/security-model.md"><img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg" alt="Platform: Windows x64" /></a>
-  <a href="./docs/mcp-and-sdk.md"><img src="https://img.shields.io/badge/MCP%20Tools-67-122B30.svg" alt="MCP Tools: 67" /></a>
+  <a href="./docs/mcp-and-sdk.md"><img src="https://img.shields.io/badge/MCP%20Tools-69-122B30.svg" alt="MCP Tools: 69" /></a>
 </p>
 
 # Open Ego
 
 **Open Ego** 是一个开源、Windows 优先的**人机协作网页工作空间**，面向个人日常浏览与经显式授权的本地 AI Agent。
 
-它基于原生多窗口浏览器（[Camoucat](https://github.com/daijro/camoucat)，Firefox/Gecko 衍生版本），结合独立隔离的 Agent 任务空间、Win32 任务遮罩与交接控制条、每空间独立网络代理、Windows DPAPI 本地加密配对，以及提供 67 个结构化工具的本地 **MCP（Model Context Protocol）** stdio 服务。
+它基于原生多窗口浏览器（[Camoucat](https://github.com/daijro/camoucat)，Firefox/Gecko 衍生版本），结合独立隔离的 Agent 任务空间、Win32 任务遮罩与交接控制条（含实时 Agent 虚拟光标与动作标签）、每空间独立网络代理、Windows DPAPI 本地加密配对，以及提供 69 个结构化工具的本地 **MCP（Model Context Protocol）** stdio 服务。
 
 ---
 
@@ -76,7 +76,7 @@ npm start
 }
 ```
 
-MCP 服务端支持并发请求（无 Head-of-Line 阻塞）、`notifications/cancelled` 取消传播、全量 MCP Tool Annotations 以及 67 个结构化工具。详细 API 说明见 [docs/mcp-and-sdk.md](./docs/mcp-and-sdk.md)。
+MCP 服务端支持并发请求（无 Head-of-Line 阻塞）、`notifications/cancelled` 取消传播、全量 MCP Tool Annotations、内联 `{popups, dialog}` 动作回执以及 69 个结构化工具。详细 API 说明见 [docs/mcp-and-sdk.md](./docs/mcp-and-sdk.md)。
 
 ---
 
@@ -108,7 +108,7 @@ npm run verify:win       # 重新核验便携包完整性与实时冒烟
 
 - [系统架构与模块边界](./docs/architecture.md)
 - [安全模型与威胁边界](./docs/security-model.md)
-- [MCP 67 工具与 Node SDK 参考](./docs/mcp-and-sdk.md)
+- [MCP 69 工具与 Node SDK 参考](./docs/mcp-and-sdk.md)
 - [排障指南与诊断工具](./docs/troubleshooting.md)
 - [发版、打包与开源合规清单](./docs/release-and-packaging.md)
 - [贡献指南](./CONTRIBUTING.md) · [安全响应策略](./SECURITY.md) · [更新日志](./CHANGELOG.md)

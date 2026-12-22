@@ -960,6 +960,8 @@ class Broker extends EventEmitter {
       guard();
       samePrompt();
       if (mutation) this.store.mark(key, actionHash, 'PENDING');
+      const eventSeqBefore = p.events.seq;
+      const dialogBefore = p.dialog;
       try {
         let result;
         if (op === 'close') result = await this.dropPage(s, p);
@@ -971,6 +973,19 @@ class Broker extends EventEmitter {
         if (op !== 'close') guard();
         if (op === 'adapter.execute' && result?.ok === false && result?.blocked === true && args.autoHandoff === true) {
           this.waitHuman(s, result.code || 'REQUESTED_BY_AGENT', p, { explicit: true });
+        }
+        if (mutation && result && typeof result === 'object' && !Array.isArray(result)) {
+          const popups = p.events.history
+            .filter((e) => e.seq > eventSeqBefore && e.type === 'popup')
+            .map(({ label, targetId }) => ({ label, targetId }));
+          const dialog = p.dialog && p.dialog !== dialogBefore ? p.dialog : null;
+          if (popups.length || dialog) {
+            result = {
+              ...result,
+              ...(popups.length ? { popups } : {}),
+              ...(dialog ? { dialog } : {}),
+            };
+          }
         }
         if (mutation) {
           this.store.completeAction(key, actionHash, s.id, op, 'OK');
@@ -1103,7 +1118,20 @@ class Broker extends EventEmitter {
     }
     for (;;) {
       guard();
-      if (op === 'waitForURL' && cleanUrl(p.url) === cleanUrl(web(args.url, s.origins).href)) return cleanUrl(p.url);
+      if (op === 'waitForURL') {
+        const expected = web(args.url, s.origins);
+        const matchMode = args.match === 'prefix' ? 'prefix' : 'exact';
+        check(!args.match || ['exact', 'prefix'].includes(args.match), 'BAD_ARGUMENT');
+        if (
+          p.url &&
+          origin(p.url) === expected.origin &&
+          (matchMode === 'prefix'
+            ? cleanUrl(p.url).startsWith(cleanUrl(expected.href))
+            : cleanUrl(p.url) === cleanUrl(expected.href))
+        ) {
+          return cleanUrl(p.url);
+        }
+      }
       if (op === 'waitForLoadState' && p.error) throw fault('PAGE_NOT_LOADED');
       if (op === 'waitForLoadState') {
         if (desired === 'load' && p.loaded && !p.loading) return true;

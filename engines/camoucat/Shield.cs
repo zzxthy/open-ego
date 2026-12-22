@@ -564,11 +564,131 @@ partial class Shield : ApplicationContext {
         }
     }
 
+    sealed class AgentCursorHud : Layer {
+        const int WS_EX_LAYERED = 0x00080000;
+        const int WS_EX_TRANSPARENT = 0x00000020;
+        const int WS_EX_TOOLWINDOW = 0x00000080;
+        const int WS_EX_NOACTIVATE = 0x08000000;
+        const int WM_NCHITTEST = 0x0084;
+        const int HTTRANSPARENT = -1;
+        readonly Color keyColor = Color.FromArgb(255, 0, 255);
+        string caption = "";
+        float scale = 1f;
+        Font labelFont;
+        int lastDpi = 0;
+
+        public AgentCursorHud() {
+            BackColor = keyColor;
+            TransparencyKey = keyColor;
+            DoubleBuffered = true;
+            ShowInTaskbar = false;
+        }
+
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == WM_NCHITTEST) {
+                m.Result = new IntPtr(HTTRANSPARENT);
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override CreateParams CreateParams {
+            get {
+                var p = base.CreateParams;
+                p.ExStyle |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return p;
+            }
+        }
+
+        int D(int value) { return (int)Math.Round(value * scale); }
+
+        public void PositionAt(RECT windowBounds, RECT frameBounds, int dpi, int cssX, int cssY, int ox, int oy, string text) {
+            if (dpi != lastDpi || labelFont == null) {
+                lastDpi = dpi;
+                scale = dpi / 96f;
+                if (labelFont != null) labelFont.Dispose();
+                labelFont = new Font("Segoe UI", 8.5f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+            }
+            caption = text ?? "";
+            int targetX = windowBounds.left + D((ox > 0 ? ox : 0) + cssX);
+            int targetY = windowBounds.top + D((oy > 0 ? oy : 78) + cssY);
+            Size textSize = caption.Length > 0
+                ? TextRenderer.MeasureText(caption, labelFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix)
+                : Size.Empty;
+            int w = caption.Length > 0 ? Math.Min(D(260), D(20) + textSize.Width + D(16)) : D(24);
+            int h = D(34);
+            int clampedX = Math.Max(frameBounds.left + D(4), Math.Min(frameBounds.right - w - D(4), targetX - D(2)));
+            int clampedY = Math.Max(frameBounds.top + D(4), Math.Min(frameBounds.bottom - h - D(4), targetY - D(2)));
+            SetBounds(clampedX, clampedY, w, h);
+            Invalidate();
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) {
+            e.Graphics.Clear(keyColor);
+        }
+
+        protected override void OnPaint(PaintEventArgs e) {
+            if (labelFont == null) return;
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.None;
+            var arrow = new PointF[] {
+                new PointF(D(2), D(2)),
+                new PointF(D(2), D(20)),
+                new PointF(D(7), D(15)),
+                new PointF(D(11), D(22)),
+                new PointF(D(14), D(20)),
+                new PointF(D(10), D(14)),
+                new PointF(D(17), D(14))
+            };
+            using (var fill = new SolidBrush(Color.FromArgb(44, 130, 232)))
+            using (var border = new Pen(Color.White, Math.Max(1.2f, scale))) {
+                g.FillPolygon(fill, arrow);
+                g.DrawPolygon(border, arrow);
+            }
+            if (caption.Length > 0) {
+                int pillX = D(20);
+                int pillY = D(10);
+                int pillW = Math.Max(D(20), Width - pillX - D(2));
+                int pillH = D(22);
+                var rect = new Rectangle(pillX, pillY, pillW, pillH);
+                using (var bg = new SolidBrush(Color.FromArgb(20, 44, 52)))
+                using (var border = new Pen(Color.FromArgb(88, 178, 255), Math.Max(1f, scale))) {
+                    g.FillRectangle(bg, rect);
+                    g.DrawRectangle(border, rect);
+                }
+                TextRenderer.DrawText(
+                    g,
+                    caption,
+                    labelFont,
+                    new Rectangle(pillX + D(6), pillY, Math.Max(4, pillW - D(12)), pillH),
+                    Color.White,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter
+                );
+            }
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing && labelFont != null) labelFont.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    sealed class CursorState {
+        public bool Active;
+        public int X;
+        public int Y;
+        public int OffsetX;
+        public int OffsetY;
+        public string Label = "";
+        public int ExpiresAt;
+    }
+
     sealed class Cover : IDisposable {
         readonly Window target;
         readonly int ownerPid;
         readonly Layer shade = new Layer();
         readonly Toolbar bar = new Toolbar();
+        readonly AgentCursorHud cursorHud = new AgentCursorHud();
         bool disabled;
         public Cover(IntPtr hwnd, int pid) {
             target = new Window(hwnd);
@@ -582,35 +702,50 @@ partial class Shield : ApplicationContext {
             GetWindowThreadProcessId(target.Handle, out pid);
             return pid == (uint)ownerPid;
         }
-        public bool Update(string mode) {
+        public bool Update(string mode, CursorState cursor) {
             var w = target.Handle;
             if (!StillOwned()) return false;
             if (mode == "finished") {
                 if (disabled) EnableWindow(w, true);
                 disabled = false;
+                cursorHud.Hide();
                 shade.Hide();
                 bar.Hide();
                 return true;
             }
             bool locked = mode != "manual";
             if (locked && IsWindowEnabled(w)) { EnableWindow(w, false); disabled = true; }
-            if (!locked && disabled) { shade.Hide(); EnableWindow(w, true); disabled = false; }
+            if (!locked && disabled) { cursorHud.Hide(); shade.Hide(); EnableWindow(w, true); disabled = false; }
             if (locked == IsWindowEnabled(w)) return false;
             RECT r;
-            if (IsIconic(w) || !VisibleBounds(w, out r)) { bar.Hide(); shade.Hide(); return true; }
+            if (IsIconic(w) || !VisibleBounds(w, out r)) { cursorHud.Hide(); bar.Hide(); shade.Hide(); return true; }
             if (locked) {
                 shade.SetBounds(r.left, r.top, r.right - r.left, r.bottom - r.top);
                 if (!shade.Visible) shade.Show(target);
             }
             bar.LayoutBar(r, SafeDpi(w), mode);
             if (!bar.Visible) bar.Show(target);
-            // Explicitly guarantee the floating toolbar stays above the translucent shade
+            bool showCursor = mode == "running" && cursor != null && cursor.Active && (cursor.ExpiresAt - Environment.TickCount) > 0;
+            if (showCursor) {
+                RECT rawRect;
+                if (!GetWindowRect(w, out rawRect)) rawRect = r;
+                cursorHud.PositionAt(rawRect, r, SafeDpi(w), cursor.X, cursor.Y, cursor.OffsetX, cursor.OffsetY, cursor.Label);
+                if (!cursorHud.Visible) cursorHud.Show(target);
+            } else if (cursorHud.Visible) {
+                cursorHud.Hide();
+            }
+            // Keep stacking strictly owned by the browser window (never HWND_TOPMOST):
+            // cursorHud above bar above shade, so other apps naturally cover it when unfocused.
             if (locked && shade.Visible && bar.Visible) {
+                if (cursorHud.Visible) {
+                    SetWindowPos(bar.Handle, cursorHud.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
                 SetWindowPos(shade.Handle, bar.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
             return !locked || (shade.Visible && !IsWindowEnabled(w));
         }
         public void Dispose() {
+            cursorHud.Dispose();
             bar.Dispose();
             shade.Dispose();
             if (disabled && StillOwned()) EnableWindow(target.Handle, true);
@@ -624,6 +759,7 @@ partial class Shield : ApplicationContext {
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly Queue<string> input = new Queue<string>();
     readonly Queue<string> pendingAcks = new Queue<string>();
+    readonly CursorState cursorState = new CursorState();
     string mode = "running";
     bool hostLost = false;
     int misses = 0;
@@ -680,8 +816,36 @@ partial class Shield : ApplicationContext {
                 if (string.IsNullOrWhiteSpace(raw)) continue;
                 var s = raw.Trim().Split(' ');
                 if (s[0] == "exit") { ExitThread(); return; }
+                if (s[0] == "cursor_hide") {
+                    cursorState.Active = false;
+                    continue;
+                }
+                if (s[0] == "cursor" && s.Length >= 6) {
+                    int cx, cy, ox, oy;
+                    if (Int32.TryParse(s[1], out cx) && Int32.TryParse(s[2], out cy)
+                        && Int32.TryParse(s[3], out ox) && Int32.TryParse(s[4], out oy)) {
+                        cursorState.X = cx;
+                        cursorState.Y = cy;
+                        cursorState.OffsetX = ox;
+                        cursorState.OffsetY = oy;
+                        if (s[5] == "-") {
+                            cursorState.Label = "";
+                        } else {
+                            try {
+                                string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(s[5]));
+                                cursorState.Label = decoded.Length > 48 ? decoded.Substring(0, 48) : decoded;
+                            } catch {
+                                cursorState.Label = "";
+                            }
+                        }
+                        cursorState.ExpiresAt = Environment.TickCount + 2400;
+                        cursorState.Active = true;
+                    }
+                    continue;
+                }
                 if (s.Length >= 2) {
                     mode = s[0];
+                    if (mode != "running") cursorState.Active = false;
                     pendingAcks.Enqueue(s[1]);
                 }
             }
@@ -707,7 +871,7 @@ partial class Shield : ApplicationContext {
         foreach (var w in windows) {
             StyleDarkWindow(w);
             if (!covers.ContainsKey(w)) covers[w] = new Cover(w, browser.Id);
-            ok &= covers[w].Update(mode);
+            ok &= covers[w].Update(mode, cursorState);
         }
         if (!ok) {
             if (++misses >= 75) {

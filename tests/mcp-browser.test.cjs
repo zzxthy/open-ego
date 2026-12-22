@@ -34,6 +34,43 @@ test('MCP browser catalog exposes complete schema and MCP tool annotations for e
   a.equal(tools.find((t) => t.name === 'open_ego_snapshot').annotations.readOnlyHint, true);
   a.equal(tools.find((t) => t.name === 'open_ego_click').annotations.readOnlyHint, false);
   a.equal(tools.find((t) => t.name === 'open_ego_click').annotations.destructiveHint, true);
+  // New parity & clarity checks
+  a.equal(tools.length, 69);
+  a.ok(names.has('open_ego_adapter_capabilities'));
+  a.ok(names.has('open_ego_adapter_execute'));
+  a.match(tools.find((t) => t.name === 'open_ego_fetch').description, /does NOT send HTTP/i);
+  a.ok(tools.find((t) => t.name === 'open_ego_reload').inputSchema.properties.ignoreCache);
+  a.ok(tools.find((t) => t.name === 'open_ego_click').inputSchema.properties.label);
+  a.ok(tools.find((t) => t.name === 'open_ego_waitForURL').inputSchema.properties.match);
+});
+
+test('MCP schema validator accepts new reload, label, selectOption, waitForURL, and rich paste shapes', () => {
+  const clickTool = tools.find((t) => t.name === 'open_ego_click');
+  a.equal(
+    valid(clickTool.inputSchema, {
+      spaceId: 's1',
+      target: 'loc=role:button[name*="Save"]',
+      label: 'Click Save button',
+    }),
+    true
+  );
+  a.equal(valid(clickTool.inputSchema, { spaceId: 's1', target: '#btn', label: 'x'.repeat(49) }), false);
+
+  const reloadTool = tools.find((t) => t.name === 'open_ego_reload');
+  a.equal(valid(reloadTool.inputSchema, { spaceId: 's1', ignoreCache: true }), true);
+
+  const selectTool = tools.find((t) => t.name === 'open_ego_selectOption');
+  a.equal(valid(selectTool.inputSchema, { spaceId: 's1', target: 'select', value: { index: 1 } }), true);
+  a.equal(valid(selectTool.inputSchema, { spaceId: 's1', target: 'select', value: null }), true);
+
+  const pasteTool = tools.find((t) => t.name === 'open_ego_keyboard_paste');
+  a.equal(valid(pasteTool.inputSchema, { spaceId: 's1', value: { text: 'Hello', html: '<b>Hello</b>' } }), true);
+  a.equal(valid(pasteTool.inputSchema, { spaceId: 's1', value: { html: '<b>no text</b>' } }), false);
+  a.equal(valid(pasteTool.inputSchema, { spaceId: 's1', value: { text: 'ok', extra: 1 } }), false);
+
+  const waitUrlTool = tools.find((t) => t.name === 'open_ego_waitForURL');
+  a.equal(valid(waitUrlTool.inputSchema, { spaceId: 's1', url: 'https://example.org/app', match: 'prefix' }), true);
+  a.equal(valid(waitUrlTool.inputSchema, { spaceId: 's1', url: 'https://example.org/app', match: 'regex' }), false);
 });
 
 test('MCP schema validator rejects invalid types, extra properties, out-of-range ints, and empty batch', () => {

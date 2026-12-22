@@ -96,7 +96,7 @@
     "release:switch": "node --no-warnings tools/package-native.cjs --switch"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
+    "@biomejs/biome": "^2.6.11",
     "typescript": "^5.8.3"
   }
 }

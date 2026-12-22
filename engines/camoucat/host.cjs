@@ -15,6 +15,7 @@ const runtime = require('./runtime.cjs');
 const { version } = runtime;
 const { PersonalSpaces } = require('./spaces.cjs');
 const { proxyAddress } = require('../../packages/policy/proxy.cjs');
+const { countImportedBookmarks } = require('../../packages/storage/browser-import.cjs');
 
 const execFileAsync = promisify(execFile);
 
@@ -62,6 +63,7 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
   const engine = new Camoucat({
     folder,
     site,
+    cursorEnabled: store.prefs.cursorHud !== false,
     logger: logger.child('camoucat'),
     onControl: (s, op) =>
       control(s, op).catch((e) => {
@@ -181,6 +183,9 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
     return {
       version,
       locale: store.prefs.locale || 'auto',
+      cursorHud: store.prefs.cursorHud !== false,
+      installRoot: path.resolve(__dirname, '../..'),
+      importedBookmarks: guest ? 0 : countImportedBookmarks(folder),
       clients,
       requests,
       tasks,
@@ -197,6 +202,12 @@ async function createHost({ folder, site, guest = false, allowPrivateProxy = fal
     if (op === 'locale') {
       store.updatePrefs({ locale: value });
       return store.prefs.locale;
+    }
+    if (op === 'cursorHud') {
+      const enabled = Boolean(value);
+      store.updatePrefs({ cursorHud: enabled });
+      engine.setCursorEnabled(enabled);
+      return enabled;
     }
     check(!guest, 'GUEST_RESTRICTED');
     if (op === 'personalPreview') {

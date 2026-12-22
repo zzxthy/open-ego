@@ -130,6 +130,9 @@ const DESTRUCTIVE_OPS = new Set([
   'keyboard.insertText',
   'keyboard.type',
   'keyboard.paste',
+  'clearOriginData',
+  'deleteCookie',
+  'setPermission',
   'adapter.execute',
   'batch',
 ]);
@@ -229,6 +232,31 @@ tab('fileChooser.setFiles', 'Ask the user to select a file for this chooser.', {
 for (const op of ['path', 'failure', 'saveAs', 'cancel', 'delete']) {
   tab('download.' + op, 'Download.' + op + ' using a task-local download ID.', { id: str }, ['id']);
 }
+tab('clearOriginData', 'Clear cookies and/or web storage strictly for one approved origin (never profile-wide).', {
+  origin: str,
+  types: {
+    type: 'array',
+    items: { enum: ['cookies', 'localStorage', 'sessionStorage', 'cacheStorage', 'indexedDB'] },
+  },
+});
+tab(
+  'deleteCookie',
+  'Delete one named cookie (including HttpOnly) strictly for an approved origin.',
+  { name: str, url, path: str },
+  ['name']
+);
+tab(
+  'setPermission',
+  'Preset or clear a browser permission strictly for one approved origin.',
+  {
+    permission: {
+      enum: ['geolocation', 'notifications', 'camera', 'microphone', 'clipboard-read', 'clipboard-write'],
+    },
+    setting: { enum: ['granted', 'denied', 'default'] },
+    origin: str,
+  },
+  ['permission', 'setting']
+);
 for (const op of ['click', 'dblclick', 'hover']) {
   tab(
     op,

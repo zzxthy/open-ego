@@ -611,6 +611,70 @@ article:hover .tools,
   color: #ffda95;
   flex-shrink: 0;
 }
+.pref-row {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #d9e2ec;
+}
+.pref-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pref-label input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+#onboarding {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4f7fb;
+}
+#onboarding summary {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#onboarding p {
+  font-size: 12px;
+  margin: 8px 0;
+}
+.snippet-wrap {
+  margin-top: 8px;
+}
+.snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.snippet-head button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+#drawer {
+  width: min(520px, 94vw);
+}
+#onboarding pre {
+  margin: 4px 0 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #142131;
+  color: #e6effc;
+  font: 11px / 1.5 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.snippet-head button {
+  padding: 2px 9px;
+  font-size: 12px;
+  border: 1px solid #c9d5e4;
+}
 
 @media (max-width: 720px) {
   #filter {
@@ -684,6 +748,19 @@ article:hover .tools,
   }
   output {
     color: #7db4ff;
+  }
+  .pref-row {
+    border-top-color: #32445c;
+  }
+  #onboarding {
+    background: #14202e;
+  }
+  #onboarding pre {
+    background: #0d1520;
+    color: #dbe8fb;
+  }
+  .snippet-head button {
+    border-color: #3a4f6b;
   }
 }
 @media (prefers-reduced-motion: reduce) {

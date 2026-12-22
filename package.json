@@ -85,6 +85,7 @@
     "test:tray": "node --no-warnings tests/tray.e2e.cjs",
     "test:proxy": "node --no-warnings tests/space-proxy.e2e.cjs",
     "test:panel": "node --no-warnings tests/space-panel.e2e.cjs",
+    "test:parity": "node --no-warnings tests/parity.e2e.cjs",
     "test:submissions": "node --no-warnings tests/native-submissions.cjs",
     "verify:pr": "npm run check:boundaries && npm run lint && npm run typecheck && npm run build && npm test",
     "verify:all": "npm run verify:pr && npm run e2e && npm run test:regression && npm run test:panel && npm run test:tray && npm run test:proxy",

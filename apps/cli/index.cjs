@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { connect, defaultFolder, validateServerName, SDK_VERSION } = require('../../packages/sdk/index.cjs');
+const { runInSession, listSessions, stopSession } = require('../../packages/sdk/session.cjs');
 const { listImportableBrowsers, importBookmarks } = require('../../packages/storage/browser-import.cjs');
 const { releasesRoot, upgradeStatus, applyRelease, rollbackRelease } = require('../../packages/storage/updater.cjs');
 const { shortText, safeError, check, fault } = require('../../packages/policy/index.cjs');
@@ -16,6 +17,8 @@ const usage = [
   '  open-ego doctor | help | version',
   '  open-ego pair          Read {"code":"...","label":"My Agent"} from stdin',
   '  open-ego run           Read JSON command from stdin (no arbitrary scripts)',
+  '  open-ego session --id=<name> [--timeout-ms=<ms>] [-e <js> | < script.js]',
+  '  open-ego session list | stop <id> | reset <id>',
   '  open-ego status        List task spaces approved for this local client',
   '  open-ego cancel <id>   Stop a specific task space',
   '  open-ego skill [show | list | install <host> | remove <host>]',
@@ -97,6 +100,50 @@ async function main() {
       return;
     }
     return out(skills.manage(arg, host));
+  }
+  if (op === 'session') {
+    if (arg === 'list') return out(await listSessions(folder));
+    if (arg === 'stop' || arg === 'reset') {
+      check(host, 'BAD_SESSION_ID');
+      return out(await stopSession(folder, host));
+    }
+    let sessionId = 'default';
+    let timeoutMs = 60000;
+    let code = '';
+    let hasInlineCode = false;
+    for (let i = 1; i < args.length; i++) {
+      const tok = args[i];
+      if (tok.startsWith('--id=')) sessionId = tok.slice(5);
+      else if (tok === '--id' && args[i + 1]) sessionId = args[++i];
+      else if (tok.startsWith('--timeout-ms=')) timeoutMs = Number(tok.slice(13));
+      else if (tok === '--timeout-ms' && args[i + 1]) timeoutMs = Number(args[++i]);
+      else if ((tok === '-e' || tok === '--eval') && args[i + 1] !== undefined) {
+        code = args[++i];
+        hasInlineCode = true;
+      } else {
+        throw fault('BAD_ARGUMENT');
+      }
+    }
+    if (!hasInlineCode) {
+      let buf = '';
+      process.stdin.setEncoding('utf8');
+      for await (const chunk of process.stdin) {
+        buf += chunk;
+        check(buf.length <= 4 * 1024 * 1024, 'REQUEST_LIMIT');
+      }
+      code = buf.replace(/^\uFEFF/, '');
+    }
+    const res = await runInSession(folder, sessionId, code, { timeoutMs });
+    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stderr) process.stderr.write(res.stderr);
+    if (res.rebuilt) process.stderr.write(`[session "${sessionId}" rebuilt]\n`);
+    if (res.ok) {
+      if (res.result !== null && res.result !== undefined) process.stdout.write(res.result + '\n');
+      return;
+    }
+    out({ ok: false, code: res.code || 'SESSION_ERROR', error: res.error || 'SESSION_ERROR' });
+    process.exitCode = res.code === 'EGO_DEADLINE' ? 4 : 2;
+    return;
   }
   if (op === 'import') {
     if (!arg || arg === 'list') {

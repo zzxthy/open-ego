@@ -26,6 +26,18 @@ const I18N = {
     close: '关闭',
     generateCode: '生成配对码',
     pairHelp: '配对码 90 秒内有效，仅在本机终端输入。每个任务都需要你单独授权。',
+    cursorHudLabel: '显示实时 Agent 虚拟光标与动作标签',
+    onboardingTitle: '快速上手 · MCP 与书签导入',
+    onboardingDesc: '可将以下 MCP 配置复制到 Claude / Cursor / Codex，或在本机终端使用 open-ego CLI：',
+    mcpSnippetLabel: 'MCP 配置 (stdio)',
+    pairSnippetLabel: '终端配对命令',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '请手动选中复制',
+    bookmarkSummary: (n) =>
+      n > 0
+        ? `已只读导入 ${n} 条安全书签（未读取 Cookie/密码）。可运行 open-ego import list 发现更多浏览器。`
+        : '尚未导入书签。运行 open-ego import list 可只读扫描 Chrome / Edge / Firefox 书签（绝不读取密码或 Cookie）。',
     sampleSite: '本机示例站点 ',
     noClients: '暂无已配对的客户端',
     revoke: '撤销',
@@ -156,6 +168,18 @@ const I18N = {
     generateCode: 'Generate Pairing Code',
     pairHelp:
       'Pairing codes expire in 90 seconds. Enter locally in your terminal only. Every task requires separate approval.',
+    cursorHudLabel: 'Show live Agent cursor & action label',
+    onboardingTitle: 'Quick Setup · MCP & Bookmarks',
+    onboardingDesc: 'Copy this MCP config into Claude / Cursor / Codex, or run CLI commands locally:',
+    mcpSnippetLabel: 'MCP Config (stdio)',
+    pairSnippetLabel: 'Terminal Pairing',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Select text to copy',
+    bookmarkSummary: (n) =>
+      n > 0
+        ? `${n} safe bookmarks imported read-only (no cookies/passwords read). Run open-ego import list for more.`
+        : 'No bookmarks imported yet. Run open-ego import list to scan Chrome / Edge / Firefox bookmarks safely.',
     sampleSite: 'Local fixture site ',
     noClients: 'No paired local clients',
     revoke: 'Revoke',
@@ -311,6 +335,13 @@ function applyStaticLocale() {
   el('drawerTitle').textContent = s.clients;
   el('pair').textContent = s.generateCode;
   el('pairHelp').textContent = s.pairHelp;
+  el('cursorHudLabel').textContent = s.cursorHudLabel;
+  el('onboardingTitle').textContent = s.onboardingTitle;
+  el('onboardingDesc').textContent = s.onboardingDesc;
+  el('mcpSnippetLabel').textContent = s.mcpSnippetLabel;
+  el('pairSnippetLabel').textContent = s.pairSnippetLabel;
+  el('copyMcp').textContent = s.copy;
+  el('copyPair').textContent = s.copy;
   el('spaceFieldLabel').textContent = s.spaceName;
   el('proxyFieldLabel').textContent = s.proxyLabel;
   el('proxyOptional').textContent = s.optional;
@@ -711,6 +742,9 @@ function draw() {
     guest: data.guest,
     demo: data.demo,
     standby: data.standby,
+    cursorHud: data.cursorHud,
+    installRoot: data.installRoot,
+    importedBookmarks: data.importedBookmarks,
   });
   if (standbySig !== lastStandbyKey) {
     lastStandbyKey = standbySig;
@@ -724,6 +758,17 @@ function draw() {
     el('connections').hidden = data.guest;
     el('new').hidden = data.guest || !!data.demo;
     el('overview').hidden = !!data.demo;
+    el('cursorHudToggle').checked = data.cursorHud !== false;
+    el('cursorHudToggle').disabled = Boolean(data.guest);
+    const root = (data.installRoot || '<PATH_TO_OPEN_EGO>').replace(/\\/g, '/');
+    el('mcpSnippet').textContent = JSON.stringify(
+      { mcpServers: { 'open-ego': { command: 'node', args: [`${root}/tools/host-browser.cjs`] } } },
+      null,
+      2
+    );
+    el('pairSnippet').textContent =
+      'open-ego pair   # paste code locally\nopen-ego session --id=work -e "return await connect()"';
+    el('bookmarkSummary').textContent = s.bookmarkSummary(data.importedBookmarks || 0);
     for (const key of ['library', 'demo', 'lab', 'background']) el(key).hidden = !data.demo;
     if (data.demo) {
       el('library').href = data.demo + '/';
@@ -834,6 +879,29 @@ for (const k of ['pair', 'demo', 'background', 'new']) {
   el(k).onclick = () => run(el(k), k === 'new' ? 'create' : k);
 }
 el('minimize').onclick = () => run(el('minimize'), 'minimize', { id: current });
+el('cursorHudToggle').onchange = async (event) => {
+  const checked = event.target.checked;
+  try {
+    await call('cursorHud', undefined, undefined, checked);
+  } catch (e) {
+    event.target.checked = !checked;
+    message(t().saveFailed(e.message));
+  }
+};
+async function copySnippet(btn, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    const orig = t().copy;
+    btn.textContent = t().copied;
+    setTimeout(() => {
+      btn.textContent = orig;
+    }, 1500);
+  } catch {
+    message(t().copyFailed);
+  }
+}
+el('copyMcp').onclick = () => copySnippet(el('copyMcp'), el('mcpSnippet').textContent);
+el('copyPair').onclick = () => copySnippet(el('copyPair'), el('pairSnippet').textContent);
 el('current').onchange = (event) => {
   const picker = event.target;
   const target = data.personal.find((s) => s.id === picker.value);

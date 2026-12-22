@@ -675,12 +675,52 @@ partial class Shield : ApplicationContext {
 
     sealed class CursorState {
         public bool Active;
-        public int X;
-        public int Y;
+        public bool Enabled = true;
+        public bool HasPosition;
+        public int CurrentX;
+        public int CurrentY;
+        public int StartX;
+        public int StartY;
+        public int TargetX;
+        public int TargetY;
+        public int MoveStartedAt;
         public int OffsetX;
         public int OffsetY;
         public string Label = "";
         public int ExpiresAt;
+
+        public void MoveTo(int x, int y, int ox, int oy, string label) {
+            if (!HasPosition) {
+                CurrentX = StartX = TargetX = x;
+                CurrentY = StartY = TargetY = y;
+                HasPosition = true;
+            } else {
+                StartX = CurrentX;
+                StartY = CurrentY;
+                TargetX = x;
+                TargetY = y;
+            }
+            OffsetX = ox;
+            OffsetY = oy;
+            Label = label ?? "";
+            MoveStartedAt = Environment.TickCount;
+            ExpiresAt = MoveStartedAt + 2400;
+            Active = true;
+        }
+
+        public void Advance() {
+            if (!Active || !HasPosition) return;
+            int elapsed = Environment.TickCount - MoveStartedAt;
+            if (elapsed >= 140) {
+                CurrentX = TargetX;
+                CurrentY = TargetY;
+                return;
+            }
+            double t = Math.Max(0.0, Math.Min(1.0, elapsed / 140.0));
+            double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+            CurrentX = (int)Math.Round(StartX + (TargetX - StartX) * ease);
+            CurrentY = (int)Math.Round(StartY + (TargetY - StartY) * ease);
+        }
     }
 
     sealed class Cover : IDisposable {
@@ -725,11 +765,12 @@ partial class Shield : ApplicationContext {
             }
             bar.LayoutBar(r, SafeDpi(w), mode);
             if (!bar.Visible) bar.Show(target);
-            bool showCursor = mode == "running" && cursor != null && cursor.Active && (cursor.ExpiresAt - Environment.TickCount) > 0;
+            bool showCursor = mode == "running" && cursor != null && cursor.Enabled && cursor.Active && (cursor.ExpiresAt - Environment.TickCount) > 0;
             if (showCursor) {
+                cursor.Advance();
                 RECT rawRect;
                 if (!GetWindowRect(w, out rawRect)) rawRect = r;
-                cursorHud.PositionAt(rawRect, r, SafeDpi(w), cursor.X, cursor.Y, cursor.OffsetX, cursor.OffsetY, cursor.Label);
+                cursorHud.PositionAt(rawRect, r, SafeDpi(w), cursor.CurrentX, cursor.CurrentY, cursor.OffsetX, cursor.OffsetY, cursor.Label);
                 if (!cursorHud.Visible) cursorHud.Show(target);
             } else if (cursorHud.Visible) {
                 cursorHud.Hide();
@@ -820,26 +861,25 @@ partial class Shield : ApplicationContext {
                     cursorState.Active = false;
                     continue;
                 }
+                if (s[0] == "cursor_enabled" && s.Length >= 2) {
+                    cursorState.Enabled = s[1] == "1";
+                    if (!cursorState.Enabled) cursorState.Active = false;
+                    continue;
+                }
                 if (s[0] == "cursor" && s.Length >= 6) {
                     int cx, cy, ox, oy;
                     if (Int32.TryParse(s[1], out cx) && Int32.TryParse(s[2], out cy)
                         && Int32.TryParse(s[3], out ox) && Int32.TryParse(s[4], out oy)) {
-                        cursorState.X = cx;
-                        cursorState.Y = cy;
-                        cursorState.OffsetX = ox;
-                        cursorState.OffsetY = oy;
-                        if (s[5] == "-") {
-                            cursorState.Label = "";
-                        } else {
+                        string decodedLabel = "";
+                        if (s[5] != "-") {
                             try {
                                 string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(s[5]));
-                                cursorState.Label = decoded.Length > 48 ? decoded.Substring(0, 48) : decoded;
+                                decodedLabel = decoded.Length > 48 ? decoded.Substring(0, 48) : decoded;
                             } catch {
-                                cursorState.Label = "";
+                                decodedLabel = "";
                             }
                         }
-                        cursorState.ExpiresAt = Environment.TickCount + 2400;
-                        cursorState.Active = true;
+                        cursorState.MoveTo(cx, cy, ox, oy, decodedLabel);
                     }
                     continue;
                 }

@@ -1,4 +1,13 @@
 export type Capability = 'read' | 'interact' | 'navigate' | 'capture' | 'files';
+export type StorageType = 'cookies' | 'localStorage' | 'sessionStorage' | 'cacheStorage' | 'indexedDB';
+export type PermissionName =
+  | 'geolocation'
+  | 'notifications'
+  | 'camera'
+  | 'microphone'
+  | 'clipboard-read'
+  | 'clipboard-write';
+export type PermissionSetting = 'granted' | 'denied' | 'default';
 export type Target =
   | string
   | {
@@ -246,6 +255,16 @@ export declare class Page {
   /** In the native engine, opens the OS file picker without accepting local paths or pre-issued tokens. */
   setInputFiles(target: Target, options?: FrameOptions): Promise<{ count: number }>;
   waitForFileChooser(options?: FrameOptions): Promise<FileChooser>;
+  clearOriginData(options?: {
+    origin?: string;
+    types?: StorageType[];
+  }): Promise<{ origin: string; cleared: StorageType[]; skipped: StorageType[] }>;
+  deleteCookie(name: string, options?: { url?: string; path?: string }): Promise<{ deleted: string; origin: string }>;
+  setPermission(
+    permission: PermissionName,
+    setting: PermissionSetting,
+    options?: { origin?: string }
+  ): Promise<{ permission: PermissionName; setting: PermissionSetting; origin: string; effective: string }>;
   adapterCapabilities(site?: string): Promise<unknown>;
   runAdapter(
     site: string | undefined,

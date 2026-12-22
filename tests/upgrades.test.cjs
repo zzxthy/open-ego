@@ -10,11 +10,17 @@ const { spawnSync } = require('node:child_process');
 const { probe } = require('../packages/observe/probe.cjs');
 const { Broker } = require('../packages/broker/index.cjs');
 const { Store } = require('../packages/storage/index.cjs');
-const { listImportableBrowsers, importBookmarks } = require('../packages/storage/browser-import.cjs');
+const {
+  listImportableBrowsers,
+  importBookmarks,
+  countImportedBookmarks,
+} = require('../packages/storage/browser-import.cjs');
 const { upgradeStatus, applyRelease, rollbackRelease } = require('../packages/storage/updater.cjs');
 const { inventory } = require('../packages/storage/releases.cjs');
 const { defaultFolder, validateServerName } = require('../packages/sdk/index.cjs');
-const { id } = require('../packages/policy/index.cjs');
+const { runInSession, listSessions, stopSession, validateSessionId } = require('../packages/sdk/session.cjs');
+const { DatabaseSync } = require('node:sqlite');
+const { id, controlFor } = require('../packages/policy/index.cjs');
 const { guide } = require('../tools/skills.cjs');
 const { FakeBrowser } = require('./fake-browser.cjs');
 
@@ -431,4 +437,103 @@ test('skill guide prints versioned footer and CLI enforces --server-name isolati
   });
   a.equal(badInst.status, 2);
   a.equal(JSON.parse(badInst.stdout).code, 'BAD_SERVER_NAME');
+});
+
+test('Firefox places.sqlite bookmark import skips credentials/unsafe URLs and updates imported count', (t) => {
+  const fakeRoaming = mktemp(t, 'oe-ff-roam-');
+  const outDir = mktemp(t, 'oe-ff-out-');
+  const ffRoot = path.join(fakeRoaming, 'Mozilla', 'Firefox');
+  const profDir = path.join(ffRoot, 'Profiles', 'work.default');
+  fs.mkdirSync(profDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(ffRoot, 'profiles.ini'),
+    '[Profile0]\nName=Work\nIsRelative=1\nPath=Profiles/work.default\n'
+  );
+  const db = new DatabaseSync(path.join(profDir, 'places.sqlite'));
+  db.exec(
+    'CREATE TABLE moz_places(id INTEGER PRIMARY KEY, url TEXT); CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, title TEXT);'
+  );
+  db.exec(
+    "INSERT INTO moz_places VALUES (1,'https://example.org/guide?secret=1'), (2,'javascript:alert(1)'), (3,'https://u:p@example.org/x'); " +
+      "INSERT INTO moz_bookmarks VALUES (10,2,NULL,NULL,'Toolbar'), (11,1,1,10,'Guide'), (12,1,2,10,'BadJS'), (13,1,3,10,'Cred');"
+  );
+  db.close();
+  fs.writeFileSync(path.join(profDir, 'logins.json'), 'must-not-read');
+  const res = importBookmarks({
+    browser: 'firefox',
+    profile: 'Default',
+    outputDir: outDir,
+    env: { APPDATA: fakeRoaming, LOCALAPPDATA: fakeRoaming },
+    platform: 'win32',
+  });
+  a.equal(res.credentialsSkipped, true);
+  a.equal(res.count, 1);
+  a.equal(res.bookmarks[0].url, 'https://example.org/guide');
+  a.equal(countImportedBookmarks(outDir), 1);
+});
+
+test('cursorHud preference persists and origin storage/permission ops require interact capability', async (t) => {
+  const dir = mktemp(t, 'oe-prefs-');
+  const store = new Store(dir);
+  a.equal(store.prefs.cursorHud, true);
+  store.updatePrefs({ cursorHud: false });
+  store.close();
+  const reopened = new Store(dir);
+  a.equal(reopened.prefs.cursorHud, false);
+
+  a.equal(controlFor('clearOriginData'), 'interact');
+  a.equal(controlFor('deleteCookie'), 'interact');
+  a.equal(controlFor('setPermission'), 'interact');
+
+  const adapter = new FakeBrowser();
+  const broker = new Broker(reopened, adapter);
+  try {
+    const roSpace = broker.addSpace({
+      name: 'ReadOnly',
+      owner: 'agent',
+      personal: false,
+      allowed: ['https://owned.example'],
+      capabilities: ['read'],
+    });
+    await broker.newPage(roSpace, { url: 'https://owned.example/' });
+    for (const [op, args] of [
+      ['clearOriginData', {}],
+      ['deleteCookie', { name: 'sid' }],
+      ['setPermission', { permission: 'geolocation', setting: 'granted' }],
+    ]) {
+      await a.rejects(
+        broker.call('agent', {
+          spaceId: roSpace.id,
+          token: roSpace.token,
+          epoch: roSpace.epoch,
+          op,
+          args,
+          requestId: id('req_'),
+        }),
+        { code: 'CAPABILITY_DENIED' }
+      );
+    }
+  } finally {
+    broker.shutdown();
+    reopened.close();
+  }
+});
+
+test('stateful open-ego session keeps state across rounds, lists, enforces validation, and stops cleanly', async (t) => {
+  const dir = mktemp(t, 'oe-sess-');
+  a.throws(() => validateSessionId('../bad'), { code: 'BAD_SESSION_ID' });
+  const r1 = await runInSession(dir, 'unit-1', 'state.count = 40; console.log("hi"); return state.count;');
+  a.equal(r1.ok, true);
+  a.equal(r1.stdout, 'hi\n');
+  a.equal(r1.result, '40');
+  const r2 = await runInSession(dir, 'unit-1', 'state.count += 2; return state.count;');
+  a.equal(r2.ok, true);
+  a.equal(r2.result, '42');
+  const list = await listSessions(dir);
+  a.equal(
+    list.some((s) => s.sessionId === 'unit-1'),
+    true
+  );
+  const stopped = await stopSession(dir, 'unit-1');
+  a.equal(stopped.stopped, true);
 });

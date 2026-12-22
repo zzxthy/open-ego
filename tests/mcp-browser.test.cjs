@@ -35,13 +35,30 @@ test('MCP browser catalog exposes complete schema and MCP tool annotations for e
   a.equal(tools.find((t) => t.name === 'open_ego_click').annotations.readOnlyHint, false);
   a.equal(tools.find((t) => t.name === 'open_ego_click').annotations.destructiveHint, true);
   // New parity & clarity checks
-  a.equal(tools.length, 69);
+  a.equal(tools.length, 72);
   a.ok(names.has('open_ego_adapter_capabilities'));
   a.ok(names.has('open_ego_adapter_execute'));
+  a.ok(names.has('open_ego_clearOriginData'));
+  a.ok(names.has('open_ego_deleteCookie'));
+  a.ok(names.has('open_ego_setPermission'));
   a.match(tools.find((t) => t.name === 'open_ego_fetch').description, /does NOT send HTTP/i);
   a.ok(tools.find((t) => t.name === 'open_ego_reload').inputSchema.properties.ignoreCache);
   a.ok(tools.find((t) => t.name === 'open_ego_click').inputSchema.properties.label);
   a.ok(tools.find((t) => t.name === 'open_ego_waitForURL').inputSchema.properties.match);
+});
+
+test('MCP schema validator accepts origin storage, cookie, and permission presets', () => {
+  const clearTool = tools.find((t) => t.name === 'open_ego_clearOriginData');
+  a.equal(valid(clearTool.inputSchema, { spaceId: 's1', types: ['cookies', 'localStorage'] }), true);
+  a.equal(valid(clearTool.inputSchema, { spaceId: 's1', types: ['all'] }), false);
+
+  const cookieTool = tools.find((t) => t.name === 'open_ego_deleteCookie');
+  a.equal(valid(cookieTool.inputSchema, { spaceId: 's1', name: 'sid', url: 'https://example.org', path: '/' }), true);
+  a.equal(valid(cookieTool.inputSchema, { spaceId: 's1' }), false);
+
+  const permTool = tools.find((t) => t.name === 'open_ego_setPermission');
+  a.equal(valid(permTool.inputSchema, { spaceId: 's1', permission: 'geolocation', setting: 'granted' }), true);
+  a.equal(valid(permTool.inputSchema, { spaceId: 's1', permission: 'usb', setting: 'granted' }), false);
 });
 
 test('MCP schema validator accepts new reload, label, selectOption, waitForURL, and rich paste shapes', () => {

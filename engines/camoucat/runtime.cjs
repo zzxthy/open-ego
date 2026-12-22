@@ -13,11 +13,27 @@ const lock = require('./runtime-lock.json');
 const version = lock.camoucat.version;
 const driverVersion = lock.playwrightCore.version;
 const install = path.resolve(__dirname, '../../runtime');
-const devBase = path.join(
-  process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
-  'OpenEgoDev',
-  'camoucat-' + version
-);
+const devParent = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'OpenEgoDev');
+const legacyDevBase = path.join(devParent, 'camoucat-' + version);
+const isolatedDevBase = path.join(devParent, 'open-ego-camoucat-' + version);
+
+function selectDevBase() {
+  if (process.env.OPEN_EGO_RUNTIME_DIR && process.env.OPEN_EGO_RUNTIME_DIR.trim()) {
+    return path.resolve(process.env.OPEN_EGO_RUNTIME_DIR.trim());
+  }
+  if (fs.existsSync(isolatedDevBase)) return isolatedDevBase;
+  const legacyOmni = path.join(legacyDevBase, 'browser', 'omni.ja');
+  if (fs.existsSync(legacyOmni)) {
+    const legacyHash = fileHash(legacyOmni);
+    if (legacyHash !== lock.camoucat.branding.originalOmniJaSha256 && legacyHash !== brandedOmniJaHash) {
+      // Another product/branch (e.g. LWAI) customized legacyDevBase; keep Open Ego isolated.
+      return isolatedDevBase;
+    }
+  }
+  return legacyDevBase;
+}
+
+const devBase = selectDevBase();
 const dir = fs.existsSync(install) ? install : devBase;
 const exe = path.join(dir, 'camoucat.exe');
 const driver = path.join(dir, 'package');
@@ -138,12 +154,15 @@ function bootstrap() {
   check(!fs.lstatSync(dir).isSymbolicLink(), 'LINK_DENIED');
   const curlExe = sys32Tool('curl.exe');
   const offlineDir = process.env.OPEN_EGO_ASSET_DIR ? path.resolve(process.env.OPEN_EGO_ASSET_DIR) : '';
+  const fallbackAssetDirs = [offlineDir, legacyDevBase !== dir ? legacyDevBase : ''].filter(Boolean);
 
   for (const asset of assets) {
     const archive = path.join(dir, asset.name);
     if (!fs.existsSync(archive)) {
-      const localCached = offlineDir ? path.join(offlineDir, asset.name) : '';
-      if (localCached && fs.existsSync(localCached)) {
+      const localCached = fallbackAssetDirs
+        .map((base) => path.join(base, asset.name))
+        .find((candidate) => fs.existsSync(candidate));
+      if (localCached) {
         verifyArchive(localCached, asset.hash, asset.algo);
         fs.copyFileSync(localCached, archive);
       } else {
@@ -259,6 +278,9 @@ module.exports = {
   version,
   driverVersion,
   dir,
+  legacyDevBase,
+  isolatedDevBase,
+  selectDevBase,
   lock,
   ready,
   bootstrap,

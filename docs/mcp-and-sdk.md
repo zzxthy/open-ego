@@ -1,6 +1,6 @@
 # MCP Tools & Node SDK Reference
 
-Open Ego exposes **69 structured MCP tools** over stdio (`tools/host-browser.cjs`) and a matching typed **Node.js SDK** (`packages/sdk/index.cjs` + `packages/sdk/index.d.ts`).
+Open Ego exposes **72 structured MCP tools** over stdio (`tools/host-browser.cjs`) and a matching typed **Node.js SDK** (`packages/sdk/index.cjs` + `packages/sdk/index.d.ts`).
 
 ## 1. MCP Server Protocol Characteristics
 
@@ -12,7 +12,7 @@ Open Ego exposes **69 structured MCP tools** over stdio (`tools/host-browser.cjs
 - **Action Receipts**: Mutating page actions include inline `popups` and/or `dialog` fields when triggered during that action.
 - **Frame Limit**: 256 KiB incoming JSON-RPC frames.
 
-## 2. MCP Tool Catalog (69 Tools)
+## 2. MCP Tool Catalog (72 Tools)
 
 | Category | Tools |
 | --- | --- |
@@ -25,6 +25,7 @@ Open Ego exposes **69 structured MCP tools** over stdio (`tools/host-browser.cjs
 | **Mouse & Keyboard** | `open_ego_mouse_click`, `open_ego_mouse_move`, `open_ego_mouse_down`, `open_ego_mouse_up`, `open_ego_mouse_wheel`, `open_ego_keyboard_press`, `open_ego_keyboard_down`, `open_ego_keyboard_up`, `open_ego_keyboard_insertText`, `open_ego_keyboard_type`, `open_ego_keyboard_paste` (string or sanitized `{text, html}`) |
 | **Waits & Dialogs** | `open_ego_waitForURL` (`match`: `exact` \| `prefix`), `open_ego_waitForEvent`, `open_ego_waitForLoadState`, `open_ego_waitForTimeout`, `open_ego_waitForSelector`, `open_ego_waitForFunction`, `open_ego_acceptDialog`, `open_ego_dismissDialog` |
 | **Files & Downloads** | `open_ego_setInputFiles`, `open_ego_waitForFileChooser`, `open_ego_fileChooser_setFiles`, `open_ego_download_path`, `open_ego_download_failure`, `open_ego_download_saveAs`, `open_ego_download_cancel`, `open_ego_download_delete` |
+| **Origin Storage & Permissions** | `open_ego_clearOriginData`, `open_ego_deleteCookie`, `open_ego_setPermission` (strictly scoped to approved origins; never profile-wide) |
 | **Trusted Site Adapters** | `open_ego_adapter_capabilities`, `open_ego_adapter_execute` |
 | **Batching** | `open_ego_batch` (1–40 sequential steps, max 1 screenshot, never auto-replays completed steps on failure) |
 

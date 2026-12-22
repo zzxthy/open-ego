@@ -17,6 +17,15 @@ const { proxyAddress, LOOPBACK_BYPASS } = require('../../packages/policy/proxy.c
 const execFileAsync = promisify(execFile);
 const TERMINAL_STATES = new Set(['finished', 'cancelled', 'failed', 'archived']);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const ALLOWED_PERMISSIONS = new Set([
+  'geolocation',
+  'notifications',
+  'camera',
+  'microphone',
+  'clipboard-read',
+  'clipboard-write',
+]);
+const ALLOWED_STORAGE_TYPES = new Set(['cookies', 'localStorage', 'sessionStorage', 'cacheStorage', 'indexedDB']);
 
 const TASK_FIREFOX_PREFS = Object.freeze({
   'dom.ipc.processPrelaunch.enabled': false,
@@ -42,12 +51,21 @@ class Camoucat {
   embedded = false;
   explicitHandoff = true;
 
-  constructor({ folder, site, logger, onControl = () => {}, onClose = () => {}, chooseFile = dialog }) {
+  constructor({
+    folder,
+    site,
+    logger,
+    onControl = () => {},
+    onClose = () => {},
+    chooseFile = dialog,
+    cursorEnabled = true,
+  }) {
     this.folder = folder;
     this.site = site;
     this.logger = logger;
     this.onControl = onControl;
     this.onClose = onClose;
+    this.cursorEnabled = cursorEnabled !== false;
     this.files = new Files(path.join(folder, 'artifacts'));
     this.files.pruneOrphans();
     this.sessions = new Map();
@@ -125,6 +143,7 @@ class Camoucat {
       }, marker);
       entry.shield = new Shield(marker, (action) => this.onControl(s, action), failure, s.name, {
         logger: this.logger?.child('shield'),
+        cursorEnabled: this.cursorEnabled,
       });
       await entry.shield.ready;
       check(entry.first.url() === 'about:blank' && (await entry.first.title()) === marker, 'INITIAL_PAGE_CHANGED');
@@ -647,6 +666,118 @@ class Camoucat {
       }
     }
 
+    if (op === 'clearOriginData') {
+      const targetOrigin = a.origin ? web(a.origin, s.origins).origin : origin(p.url);
+      check(targetOrigin && s.origins.includes(targetOrigin), 'ORIGIN_DENIED');
+      const requested = Array.isArray(a.types) && a.types.length ? a.types : [...ALLOWED_STORAGE_TYPES];
+      check(
+        requested.every((t) => ALLOWED_STORAGE_TYPES.has(t)),
+        'BAD_ARGUMENT'
+      );
+      const types = [...new Set(requested)];
+      const cleared = [];
+      const skipped = [];
+      const targetHost = new URL(targetOrigin).hostname;
+      if (types.includes('cookies')) {
+        await v.entry.context.clearCookies({ domain: targetHost });
+        cleared.push('cookies');
+      }
+      const pageStorageTypes = types.filter((t) => t !== 'cookies');
+      if (pageStorageTypes.length) {
+        if (origin(p.url) === targetOrigin) {
+          const done = await v.page.evaluate(async (list) => {
+            const removed = [];
+            if (list.includes('localStorage')) {
+              try {
+                localStorage.clear();
+                removed.push('localStorage');
+              } catch {}
+            }
+            if (list.includes('sessionStorage')) {
+              try {
+                sessionStorage.clear();
+                removed.push('sessionStorage');
+              } catch {}
+            }
+            if (list.includes('cacheStorage') && typeof caches !== 'undefined') {
+              try {
+                const keys = await caches.keys();
+                await Promise.all(keys.map((k) => caches.delete(k)));
+                removed.push('cacheStorage');
+              } catch {}
+            }
+            if (
+              list.includes('indexedDB') &&
+              typeof indexedDB !== 'undefined' &&
+              typeof indexedDB.databases === 'function'
+            ) {
+              try {
+                const dbs = await indexedDB.databases();
+                await Promise.all(
+                  dbs
+                    .filter((d) => d.name)
+                    .map(
+                      (d) =>
+                        new Promise((resolve) => {
+                          const req = indexedDB.deleteDatabase(d.name);
+                          req.onsuccess = req.onerror = req.onblocked = () => resolve();
+                        })
+                    )
+                );
+                removed.push('indexedDB');
+              } catch {}
+            }
+            return removed;
+          }, pageStorageTypes);
+          cleared.push(...done);
+          for (const t of pageStorageTypes) if (!done.includes(t)) skipped.push(t);
+        } else {
+          skipped.push(...pageStorageTypes);
+        }
+      }
+      guard();
+      return { origin: targetOrigin, cleared, skipped };
+    }
+    if (op === 'deleteCookie') {
+      check(typeof a.name === 'string' && a.name.length > 0 && a.name.length <= 256, 'BAD_ARGUMENT');
+      const targetOrigin = a.url ? web(a.url, s.origins).origin : origin(p.url);
+      check(targetOrigin && s.origins.includes(targetOrigin), 'ORIGIN_DENIED');
+      const opts = { name: a.name, domain: new URL(targetOrigin).hostname };
+      if (a.path !== undefined) {
+        check(typeof a.path === 'string' && a.path.startsWith('/') && a.path.length <= 512, 'BAD_ARGUMENT');
+        opts.path = a.path;
+      }
+      await v.entry.context.clearCookies(opts);
+      guard();
+      return { deleted: a.name, origin: targetOrigin, ...(opts.path ? { path: opts.path } : {}) };
+    }
+    if (op === 'setPermission') {
+      check(ALLOWED_PERMISSIONS.has(a.permission), 'BAD_ARGUMENT');
+      check(['granted', 'denied', 'default'].includes(a.setting), 'BAD_ARGUMENT');
+      const targetOrigin = a.origin ? web(a.origin, s.origins).origin : origin(p.url);
+      check(targetOrigin && s.origins.includes(targetOrigin), 'ORIGIN_DENIED');
+      v.entry.grantedPermissions ??= new Map();
+      const set = v.entry.grantedPermissions.get(targetOrigin) || new Set();
+      if (a.setting === 'granted') {
+        set.add(a.permission);
+        v.entry.grantedPermissions.set(targetOrigin, set);
+        await v.entry.context.grantPermissions([a.permission], { origin: targetOrigin });
+      } else {
+        set.delete(a.permission);
+        if (!set.size) v.entry.grantedPermissions.delete(targetOrigin);
+        await v.entry.context.clearPermissions();
+        for (const [orig, perms] of v.entry.grantedPermissions) {
+          if (perms.size) await v.entry.context.grantPermissions([...perms], { origin: orig });
+        }
+      }
+      guard();
+      return {
+        permission: a.permission,
+        setting: a.setting,
+        origin: targetOrigin,
+        effective: a.setting === 'granted' ? 'granted' : 'cleared',
+      };
+    }
     if (op === 'adapter.capabilities') {
       return this.adapterHost.capabilities({ s, site: a.site });
     }
@@ -738,7 +869,23 @@ class Camoucat {
             .then((offset) => v.entry.shield.showCursor(x, y, actionLabel, offset.ox, offset.oy))
             .catch(() => v.entry.shield.showCursor(x, y, actionLabel, 0, 78));
         } else {
-          v.entry.shield.showCursor(x, y, actionLabel, 0, 78);
+          const { frame } = dom.findFrame(v, s, p, a);
+          Promise.all([
+            v.page.evaluate(() => ({
+              ox: Math.max(0, Math.round((window.mozInnerScreenX ?? window.screenX) - window.screenX)),
+              oy: Math.max(0, Math.round((window.mozInnerScreenY ?? window.screenY) - window.screenY)),
+            })),
+            frame.source
+              .frameElement()
+              .then((el) => el.boundingBox())
+              .catch(() => null),
+          ])
+            .then(([offset, box]) => {
+              const fx = box ? box.x : 0;
+              const fy = box ? box.y : 0;
+              v.entry.shield.showCursor(x + fx, y + fy, actionLabel, offset.ox, offset.oy);
+            })
+            .catch(() => v.entry.shield.showCursor(x, y, actionLabel, 0, 78));
         }
       };
       if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
@@ -876,6 +1023,13 @@ class Camoucat {
       }
     })();
     return entry.cleanup;
+  }
+
+  setCursorEnabled(enabled) {
+    this.cursorEnabled = Boolean(enabled);
+    for (const promise of this.sessions.values()) {
+      promise.then((entry) => entry?.shield?.setCursorEnabled(this.cursorEnabled)).catch(() => {});
+    }
   }
 
   async close() {

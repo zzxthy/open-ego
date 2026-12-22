@@ -64,6 +64,31 @@
   <button id="pair" class="primary" disabled>Generate Pairing Code</button>
   <output id="code"></output>
   <p id="pairHelp">Pairing codes expire in 90 seconds. Enter locally in your terminal only. Every task requires separate approval.</p>
+  <div class="pref-row">
+    <label for="cursorHudToggle" class="pref-label">
+      <input id="cursorHudToggle" type="checkbox" checked>
+      <span id="cursorHudLabel">Show live Agent cursor &amp; action label</span>
+    </label>
+  </div>
+  <details id="onboarding">
+    <summary id="onboardingTitle">Quick Setup · MCP &amp; Bookmarks</summary>
+    <p id="onboardingDesc">Copy this MCP config into Claude / Cursor / Codex, or run CLI commands locally:</p>
+    <div class="snippet-wrap">
+      <div class="snippet-head">
+        <strong id="mcpSnippetLabel">MCP Config (stdio)</strong>
+        <button id="copyMcp" type="button">Copy</button>
+      </div>
+      <pre id="mcpSnippet"></pre>
+    </div>
+    <div class="snippet-wrap">
+      <div class="snippet-head">
+        <strong id="pairSnippetLabel">Terminal Pairing</strong>
+        <button id="copyPair" type="button">Copy</button>
+      </div>
+      <pre id="pairSnippet"></pre>
+    </div>
+    <p id="bookmarkSummary"></p>
+  </details>
   <p id="sample"></p>
 </dialog>
 <dialog id="network" aria-labelledby="networkTitle">

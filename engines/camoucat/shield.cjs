@@ -59,6 +59,10 @@ class Shield {
     });
     this.ready = this.response(0, 'running');
     this.chain = this.ready;
+    this.cursorEnabled = options.cursorEnabled !== false;
+    if (!this.cursorEnabled) {
+      this.ready.then(() => this.setCursorEnabled(false)).catch(() => {});
+    }
   }
 
   response(seq, mode) {
@@ -86,8 +90,16 @@ class Shield {
     return next;
   }
 
-  showCursor(x, y, label = '', offsetX = 0, offsetY = 0) {
+  setCursorEnabled(enabled) {
+    this.cursorEnabled = Boolean(enabled);
     if (this.dead || this.closing || !this.proc?.stdin?.writable) return;
+    try {
+      this.proc.stdin.write(`cursor_enabled ${this.cursorEnabled ? 1 : 0}\n`);
+    } catch {}
+  }
+
+  showCursor(x, y, label = '', offsetX = 0, offsetY = 0) {
+    if (!this.cursorEnabled || this.dead || this.closing || !this.proc?.stdin?.writable) return;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const ix = Math.max(0, Math.min(32000, Math.round(x)));
     const iy = Math.max(0, Math.min(32000, Math.round(y)));

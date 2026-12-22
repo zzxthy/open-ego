@@ -389,6 +389,18 @@ class Page {
     return this.invoke('setInputFiles', { ...(tokensOrOptions || {}), target });
   }
 
+  clearOriginData(options = {}) {
+    return this.invoke('clearOriginData', options);
+  }
+
+  deleteCookie(name, options = {}) {
+    return this.invoke('deleteCookie', { ...options, name });
+  }
+
+  setPermission(permission, setting, options = {}) {
+    return this.invoke('setPermission', { ...options, permission, setting });
+  }
+
   async waitForFileChooser(options = {}) {
     return new FileChooser(this, await this.invoke('waitForFileChooser', options));
   }

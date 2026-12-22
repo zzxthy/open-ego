@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 const { check, fault, shortText, web } = require('../policy/index.cjs');
 
 const MAX_BOOKMARK_FILE_BYTES = 16 * 1024 * 1024;
@@ -194,6 +195,79 @@ function flattenChromiumBookmarks(node, folderPath, out, stripQuery) {
   }
 }
 
+function importGeckoBookmarks(spec, profile, stripQuery) {
+  const safeRel = String(profile || '').replace(/\\/g, '/');
+  check(safeRel && !safeRel.includes('..') && !path.isAbsolute(safeRel), 'BAD_PROFILE');
+  const profiles = parseGeckoProfiles(spec.root);
+  const chosen =
+    profile === 'Default' && profiles.length
+      ? profiles[0]
+      : profiles.find((p) => p.dir === safeRel || p.name === profile);
+  const relDir = chosen ? chosen.dir : safeRel;
+  const sourceDir = path.join(spec.root, relDir);
+  const sourceDb = path.join(sourceDir, 'places.sqlite');
+  if (!fs.existsSync(sourceDb)) throw fault('BOOKMARKS_NOT_FOUND');
+  const lst = fs.lstatSync(sourceDb);
+  check(lst.isFile() && !lst.isSymbolicLink() && lst.size <= 128 * 1024 * 1024, 'FILE_DENIED');
+
+  // Copy DB + WAL/SHM to a temp dir so running browsers are never locked or touched.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-ego-places-'));
+  let db;
+  try {
+    const tmpDb = path.join(tmpDir, 'places.sqlite');
+    fs.copyFileSync(sourceDb, tmpDb);
+    for (const ext of ['-wal', '-shm']) {
+      if (fs.existsSync(sourceDb + ext)) fs.copyFileSync(sourceDb + ext, tmpDb + ext);
+    }
+    db = new DatabaseSync(tmpDb, { readOnly: true });
+    const rows = db
+      .prepare(
+        "SELECT b.title AS title, p.url AS url, COALESCE(parent.title, '') AS folder " +
+          'FROM moz_bookmarks b ' +
+          'JOIN moz_places p ON b.fk = p.id ' +
+          'LEFT JOIN moz_bookmarks parent ON b.parent = parent.id ' +
+          'WHERE b.type = 1 ' +
+          'LIMIT ?'
+      )
+      .all(MAX_BOOKMARKS);
+    const bookmarks = [];
+    for (const row of rows) {
+      if (typeof row?.url !== 'string') continue;
+      try {
+        const parsed = web(row.url);
+        bookmarks.push({
+          title: shortText(row.title || parsed.hostname, 120),
+          url: stripQuery ? parsed.origin + parsed.pathname : parsed.href,
+          folder: shortText(row.folder || '', 120),
+        });
+      } catch {}
+    }
+    return { bookmarks, resolvedProfile: relDir };
+  } catch (err) {
+    if (err?.code === 'FILE_DENIED') throw err;
+    throw fault('BAD_BOOKMARKS_FILE');
+  } finally {
+    try {
+      db?.close();
+    } catch {}
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+function countImportedBookmarks(outputDir) {
+  const dir = path.join(path.resolve(outputDir), 'imported-bookmarks');
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const parsed = JSON.parse(readSafeFile(path.join(dir, name), 4 * 1024 * 1024));
+      if (Number.isInteger(parsed?.count) && parsed.count > 0) total += parsed.count;
+    }
+  } catch {}
+  return total;
+}
+
 /**
  * Read-only, zero-credential bookmark importer.
  * Never reads cookies, passwords, autofill, payment cards, or local session databases.
@@ -212,29 +286,36 @@ function importBookmarks({
   const roots = browserRoots(env, platform, home);
   const spec = dataPath ? { kind: 'chromium', root: path.resolve(dataPath) } : roots[browser];
   check(spec, 'UNKNOWN_BROWSER');
-  check(spec.kind === 'chromium', 'UNSUPPORTED_BOOKMARK_SOURCE');
-  check(
-    typeof profile === 'string' && (profile === '.' || profile === 'Default' || /^Profile \d+$/.test(profile)),
-    'BAD_PROFILE'
-  );
 
-  const bookmarksFile =
-    profile === '.' ? path.join(spec.root, 'Bookmarks') : path.join(spec.root, profile, 'Bookmarks');
-  if (!fs.existsSync(bookmarksFile)) throw fault('BOOKMARKS_NOT_FOUND');
+  let bookmarks = [];
+  let resolvedProfile = profile;
 
-  let parsed;
-  try {
-    parsed = JSON.parse(readSafeFile(bookmarksFile));
-  } catch (err) {
-    if (err?.code === 'FILE_DENIED') throw err;
-    throw fault('BAD_BOOKMARKS_FILE');
-  }
+  if (spec.kind === 'gecko') {
+    const imported = importGeckoBookmarks(spec, profile, stripQuery);
+    bookmarks = imported.bookmarks;
+    resolvedProfile = imported.resolvedProfile;
+  } else {
+    check(
+      typeof profile === 'string' && (profile === '.' || profile === 'Default' || /^Profile \d+$/.test(profile)),
+      'BAD_PROFILE'
+    );
+    const bookmarksFile =
+      profile === '.' ? path.join(spec.root, 'Bookmarks') : path.join(spec.root, profile, 'Bookmarks');
+    if (!fs.existsSync(bookmarksFile)) throw fault('BOOKMARKS_NOT_FOUND');
 
-  const bookmarks = [];
-  if (parsed?.roots && typeof parsed.roots === 'object') {
-    for (const [rootName, rootNode] of Object.entries(parsed.roots)) {
-      if (rootNode && typeof rootNode === 'object') {
-        flattenChromiumBookmarks(rootNode, [shortText(rootName, 32)], bookmarks, stripQuery);
+    let parsed;
+    try {
+      parsed = JSON.parse(readSafeFile(bookmarksFile));
+    } catch (err) {
+      if (err?.code === 'FILE_DENIED') throw err;
+      throw fault('BAD_BOOKMARKS_FILE');
+    }
+
+    if (parsed?.roots && typeof parsed.roots === 'object') {
+      for (const [rootName, rootNode] of Object.entries(parsed.roots)) {
+        if (rootNode && typeof rootNode === 'object') {
+          flattenChromiumBookmarks(rootNode, [shortText(rootName, 32)], bookmarks, stripQuery);
+        }
       }
     }
   }
@@ -242,7 +323,7 @@ function importBookmarks({
   const payload = {
     schemaVersion: 1,
     sourceBrowser: browser,
-    sourceProfile: profile,
+    sourceProfile: resolvedProfile,
     importedAt: new Date().toISOString(),
     credentialsSkipped: true,
     count: bookmarks.length,
@@ -253,7 +334,7 @@ function importBookmarks({
   if (outputDir) {
     const dir = path.join(path.resolve(outputDir), 'imported-bookmarks');
     fs.mkdirSync(dir, { recursive: true });
-    const safeProf = profile === '.' ? 'default' : profile.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+    const safeProf = resolvedProfile === '.' ? 'default' : resolvedProfile.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
     savedTo = path.join(dir, `${browser}-${safeProf}.json`);
     fs.writeFileSync(savedTo, JSON.stringify(payload, null, 2), 'utf8');
   }
@@ -261,4 +342,4 @@ function importBookmarks({
   return { ...payload, savedTo };
 }
 
-module.exports = { browserRoots, listImportableBrowsers, importBookmarks };
+module.exports = { browserRoots, listImportableBrowsers, importBookmarks, countImportedBookmarks };

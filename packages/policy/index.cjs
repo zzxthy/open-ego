@@ -158,7 +158,7 @@ function controlFor(op) {
   if (['screenshot', 'pdf', 'startRecording', 'stopRecording'].includes(op)) return 'capture';
   if (/^(download\.|fileChooser\.|setInputFiles|waitForFileChooser)/.test(op)) return 'files';
   if (
-    /^(click|dblclick|hover|focus|fill|press|dragAndDrop|selectOption|keyboard\.|mouse\.|acceptDialog|dismissDialog)/.test(
+    /^(click|dblclick|hover|focus|fill|press|dragAndDrop|selectOption|keyboard\.|mouse\.|acceptDialog|dismissDialog|clearOriginData|deleteCookie|setPermission)/.test(
       op
     )
   )

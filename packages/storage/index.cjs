@@ -15,6 +15,7 @@ const defaults = Object.freeze({
   zoom: 1,
   search: 'bing',
   motion: true,
+  cursorHud: true,
   diagnostics: false,
   home: true,
   history: true,

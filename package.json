@@ -78,7 +78,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings tools/inputs.cjs && node --no-warnings --test \"tests/*.test.cjs\"",
     "test:unit": "npm test",
-    "test:coverage": "node --no-warnings --test --experimental-test-coverage \"tests/*.test.cjs\"",
+    "test:coverage": "node --no-warnings tools/inputs.cjs && node --no-warnings --test --experimental-test-coverage \"tests/*.test.cjs\"",
     "e2e": "node --no-warnings tests/camoucat.e2e.cjs",
     "test:engine": "node --no-warnings tests/camoucat.e2e.cjs",
     "test:regression": "node --no-warnings tests/camoucat-regression.cjs",

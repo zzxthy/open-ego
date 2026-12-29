@@ -54,7 +54,7 @@ jobs:
           Copy-Item "$($latest.FullName)\manifest.json" release-artifacts\
           Get-ChildItem release-artifacts
       - name: Generate artifact provenance attestation
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "release-artifacts/*.zip"
       - name: Upload workflow artifacts
